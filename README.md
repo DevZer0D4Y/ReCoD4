@@ -18,6 +18,8 @@ Discord: https://discord.gg/uFChheZEWX
 
 YouTube: https://www.youtube.com/@develop_erZ
 
+
+# iOS TUTORIAL
 ## What you need
 
 - An iPhone or iPad running iOS/iPadOS 17 or later.
@@ -135,7 +137,8 @@ Connecting a supported controller hides the touch overlay; disconnecting it brin
 
 Touch and controller aiming use aim assist and reduced sensitivity while aiming down sights. The engine frame limit is uncapped; actual FPS still depends on the device, display refresh rate and workload.
 
-## Android tutorial
+
+# Android tutorial
 
 COD4Android is the Android version of COD4iOS: the same engine, single player and CoD4x multiplayer, touch controls and controller support. It also runs on retro handhelds with built-in controls (they are used like a connected controller).
 
