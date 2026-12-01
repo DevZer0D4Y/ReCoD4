@@ -85,7 +85,9 @@ compatibility patch (`cod4x_patchv2.ff`, pinned revision, SHA-256 checked), exac
 the iOS app. Server filtering, authentication behaviour and mod/custom-map downloads are
 the same as on iOS (see the main README): a fresh install lists the servers from the
 built-in verified list that the CoD4x master currently reports, plus servers you joined
-in the last 14 days (`cod4x_servers.txt`). To see exactly what your iPhone lists, copy its
+in the last 14 days (`cod4x_servers.txt`). The first refresh also turns off the stock
+browser filters that hide modded and non-pure servers (most CoD4x servers run a mod);
+later changes in the Filter menu are kept. To see exactly what your iPhone lists, copy its
 `cod4x_servers.txt` into the game folder. `show_all_servers=1` (below) lists every server
 the master reports instead; servers that require Steam will refuse the connection.
 

@@ -261,6 +261,31 @@ void CL_CoD4xRefreshServers() {
     if (!cl_hideSteamServers)
         cl_hideSteamServers = Dvar_RegisterBool("cl_hideSteamServers", 1, DVAR_ARCHIVE,
             "Show verified compatible servers; hide unknown servers and explicit authentication rejections");
+#if defined(KISAK_POSIX_PORT)
+    // Android: the verified-compatible filter above already decides which servers are
+    // listed, and the stock browser filters (unmodded and pure servers only) then hid most
+    // of them. Open those two filters once per installation; later choices in the Filter
+    // menu are saved in the profile as usual.
+    static bool filtersChecked = false;
+    if (!filtersChecked) {
+        filtersChecked = true;
+        char marker[1024];
+        FS_BuildOSPath(Dvar_GetString("fs_homepath"), (char *)"browser_filters_v1", (char *)"", marker);
+        const size_t length = strlen(marker);
+        if (length && marker[length - 1] == '/') marker[length - 1] = 0;
+        if (FILE *existing = fopen(marker, "r")) {
+            fclose(existing);
+        } else {
+            Dvar_SetIntByName("ui_browserMod", -1);
+            Dvar_SetBoolByName("ui_browserShowPure", false);
+            if (FILE *created = fopen(marker, "w")) {
+                fputs("1\n", created);
+                fclose(created);
+            }
+            Com_Printf(CON_CHANNEL_CLIENT, "Server browser: showing modded and non-pure servers\n");
+        }
+    }
+#endif
     KisakMaster_Begin(); cls.waitglobalserverresponse = 1; cls.pingUpdateSource = 1;
 #endif
 }
