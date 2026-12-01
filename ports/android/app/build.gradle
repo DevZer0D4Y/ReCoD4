@@ -15,8 +15,8 @@ android {
         applicationId "com.devz.cod4android"
         minSdk 24
         targetSdk 35
-        versionCode 4
-        versionName "1.0.3"
+        versionCode 5
+        versionName "1.0.4"
         ndk {
             // The engine is a 64-bit port (zone loading targets 64-bit structs).
             abiFilters "arm64-v8a"

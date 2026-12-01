@@ -113,6 +113,32 @@ bool worthShowing(const netadr_t &address) {
             return cod4x::ShowServer(baseline, &v, now);
     return cod4x::ShowServer(baseline, nullptr, now);
 }
+#if defined(KISAK_POSIX_PORT)
+// Android: the master could not be reached (some networks block its TCP port) and there
+// is no servercache.dat yet. An established iPhone installation would show its cached
+// servers here; list the verified servers and the ones joined recently instead, so they
+// are pinged and shown like a master result rather than leaving the browser empty.
+void seedServers() {
+    loadVerdicts();
+    const int capacity = int(sizeof(cls.globalServers) / sizeof(cls.globalServers[0]));
+    auto add = [capacity](uint32_t ip, uint16_t port) {
+        netadr_t address{}; address.type = NA_IP;
+        address.ip[0] = uint8_t(ip >> 24); address.ip[1] = uint8_t(ip >> 16);
+        address.ip[2] = uint8_t(ip >> 8); address.ip[3] = uint8_t(ip);
+        address.port = uint16_t((port >> 8) | (port << 8));
+        if (cls.numglobalservers >= capacity) return;
+        if (cl_hideSteamServers && cl_hideSteamServers->current.enabled && !worthShowing(address)) return;
+        for (int i = 0; i < cls.numglobalservers; ++i)
+            if (NET_CompareAdr(cls.globalServers[i].adr, address)) return;
+        CL_InitServerInfo(&cls.globalServers[cls.numglobalservers++], address);
+    };
+    for (const auto &server : cod4x::VerifiedServers) add(server.ip, server.port);
+    for (const auto &v : verdicts) add(v.ip, v.port);
+    CL_SortGlobalServers();
+    Com_Printf(CON_CHANNEL_CLIENT, "CoD4x master unreachable: listing %d verified and recently joined servers\n",
+        cls.numglobalservers);
+}
+#endif
 void send(msg_t *msg) {
     if (msg->overflowed || !channel.send(msg->data, msg->cursize))
         Com_Error(ERR_DROP, "CoD4x reliable send overflow");
@@ -295,8 +321,12 @@ void CL_CoD4xFrame(int localClientNum) {
     const int count = KisakMaster_Poll(addresses, 8192);
     if (count) {
         cls.waitglobalserverresponse = 0;
-        if (count < 0) Com_Printf(CON_CHANNEL_CLIENT, "CoD4x master request failed; retaining cached servers\n");
-        else {
+        if (count < 0) {
+            Com_Printf(CON_CHANNEL_CLIENT, "CoD4x master request failed; retaining cached servers\n");
+#if defined(KISAK_POSIX_PORT)
+            if (!cls.numglobalservers) seedServers();
+#endif
+        } else {
             cls.numglobalservers = 0;
             int hidden = 0;
             for (int i = 0; i < count; ++i) {

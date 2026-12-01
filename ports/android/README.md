@@ -10,7 +10,7 @@ not work. The source and APK do not include any game data.
 
 ## Status
 
-Early test build. What has been verified, using a PC copy of the game on the Linux host
+Test build. What has been verified, using a PC copy of the game on the Linux host
 runner (same engine libraries, same GLES backend, Mesa's software GLES):
 
 - Single player: main menu, profile creation, loading and playing `killhouse`.
@@ -20,10 +20,9 @@ runner (same engine libraries, same GLES backend, Mesa's software GLES):
 - CPU-side cost: with rasterization skipped, `killhouse` at 1920x1080 runs at 94-122 fps
   on a 2.1 GHz virtualized Xeon core set, with the GL thread busy 6.5-9.5 ms per frame.
 
-Not yet verified on a phone: the APK builds, is signed and 16 KB page aligned, but the
-Android shell (activity, touch overlay, gamepad, audio, cinematics, downloads) and actual
-device frame rates have not been run on hardware. Please report results with the device
-model and `kisakcod.log`.
+On hardware, the game has been reported running well on an Anbernic RG406V (Unisoc T820,
+Android 13). Other devices have not been tested yet; please report results with the
+device model and `kisakcod.log`.
 
 ## Requirements
 
@@ -57,8 +56,8 @@ Either:
   example `Download/COD4`), open the app, tap **Import game folder…** and choose that
   folder. A folder that contains a `Call of Duty 4` folder with the files also works.
   Interrupted imports resume where they stopped. If the folder is a copy of the iPhone's
-  COD4iOS folder, its `cod4x_servers.txt` (the multiplayer servers you joined there) comes
-  along too, and so do its `players` profiles and saves when this device has none yet.
+  COD4iOS folder, its multiplayer server lists (`cod4x_servers.txt` and `servercache.dat`)
+  come along too, and so do its `players` profiles and saves when this device has none yet.
 - **Copy over USB:** connect the phone to a computer in file-transfer mode and copy the
   three items into `Android/data/com.devz.cod4android/files/` (open the app once first
   so the folder exists).
@@ -87,9 +86,15 @@ the same as on iOS (see the main README): a fresh install lists the servers from
 built-in verified list that the CoD4x master currently reports, plus servers you joined
 in the last 14 days (`cod4x_servers.txt`). The first refresh also turns off the stock
 browser filters that hide modded and non-pure servers (most CoD4x servers run a mod);
-later changes in the Filter menu are kept. To see exactly what your iPhone lists, copy its
-`cod4x_servers.txt` into the game folder. `show_all_servers=1` (below) lists every server
-the master reports instead; servers that require Steam will refuse the connection.
+later changes in the Filter menu are kept. If the master cannot be reached (some networks
+block its TCP port 20810) and nothing is cached yet, the verified and recently joined
+servers are listed anyway instead of an empty browser.
+
+To see exactly what your iPhone lists, copy `cod4x_servers.txt` and `servercache.dat`
+(the browser's cached Internet servers and Favourites) from the iPhone's COD4iOS folder
+into the game folder, or import a folder that contains them. `show_all_servers=1` (below)
+lists every server the master reports instead; servers that require Steam will refuse
+the connection.
 
 ### Controls
 

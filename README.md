@@ -170,7 +170,7 @@ Choose one way:
 - **On the device (easiest):** copy `localization.txt`, `main` and `zone` into any ordinary folder, for example `Download/COD4` (from a computer, an SD card or a USB drive). In COD4Android tap **Import game folder…** and pick that folder. The import shows its progress and resumes if interrupted. Afterwards you can delete the copy in `Download`.
 - **From a computer over USB:** open COD4Android once so its folder exists, connect the device in *File transfer* mode and copy the three items into `Android/data/com.devz.cod4android/files/`. On Android 11 and later, file-manager apps on the device usually cannot open `Android/data`, so use a computer or the import.
 
-**Coming from COD4iOS?** Import a copy of the whole COD4iOS folder (with `main`, `zone` and `localization.txt` in it). Your multiplayer server list (`cod4x_servers.txt`) comes along, and your `players` profiles and saves too, as long as this device has none yet.
+**Coming from COD4iOS?** Import a copy of the whole COD4iOS folder (with `main`, `zone` and `localization.txt` in it). Your multiplayer server lists come along (`cod4x_servers.txt`, the servers you joined, and `servercache.dat`, the browser's cached Internet servers and Favourites), and your `players` profiles and saves too, as long as this device has none yet. If you already imported the game, you can instead copy just `cod4x_servers.txt` and `servercache.dat` from the iPhone's COD4iOS folder into `Android/data/com.devz.cod4android/files/`.
 
 ### 3. Cutscenes (optional)
 
@@ -180,7 +180,7 @@ Cutscenes need the same converted `.mp4` files as on iOS. Run the conversion fro
 
 - COD4Android starts in **single player**. **Multiplayer** in the main menu switches engines; the app asks to restart and comes back in multiplayer (and the same way back).
 - On the first multiplayer start the app downloads and checks the public CoD4x patch, as on iOS.
-- The server browser lists compatible CoD4x servers exactly like COD4iOS: verified public servers plus the servers you have joined recently. To list every server the master reports, add `show_all_servers=1` to `android_settings.txt` (below); servers that require Steam will refuse to connect.
+- The server browser lists compatible CoD4x servers exactly like COD4iOS: verified public servers plus the servers you have joined recently. Modded and non-pure servers are shown too (most CoD4x servers run a mod). If the CoD4x master cannot be reached from your network, the verified servers are listed anyway. To see the same list as your iPhone, bring over its server files as described above. To list every server the master reports, add `show_all_servers=1` to `android_settings.txt` (below); servers that require Steam will refuse to connect.
 - **Touch controls** appear when no controller is connected and use the iOS layout. **Controllers** and handheld buttons use the bindings in [Controls](#controls).
 - **Back** (button or gesture) opens and closes the pause menu. A **two-finger tap** in menus shows or hides the keyboard, which also appears by itself for game text fields. Hardware keyboards type into text fields too.
 

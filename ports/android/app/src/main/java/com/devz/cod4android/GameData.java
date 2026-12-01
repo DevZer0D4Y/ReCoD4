@@ -116,20 +116,27 @@ final class GameData {
             Entry zone = find(top, "zone");
             if (localization == null || main == null || zone == null || !main.isDirectory() || !zone.isDirectory())
                 return "That folder does not contain localization.txt, main and zone from a Call of Duty 4 PC installation.";
-            // From a COD4iOS Documents folder: the multiplayer server list (servers this
-            // player joined) and, when this device has none yet, the profiles and saves.
+            // From a COD4iOS Documents folder: the multiplayer server lists (servers this
+            // player joined, and the browser's cached Internet servers and Favourites) and,
+            // when this device has none yet, the profiles and saves.
             Entry servers = find(top, "cod4x_servers.txt");
+            Entry serverCache = find(top, "servercache.dat");
             Entry players = find(top, "players");
             if (players != null && (!players.isDirectory() || new File(root, "players").exists()))
                 players = null;
             long total = localization.size + totalSize(resolver, tree, main) + totalSize(resolver, tree, zone)
-                    + (servers != null ? servers.size : 0) + (players != null ? totalSize(resolver, tree, players) : 0);
+                    + (servers != null ? servers.size : 0) + (serverCache != null ? serverCache.size : 0)
+                    + (players != null ? totalSize(resolver, tree, players) : 0);
             long[] copied = {0};
             copy(resolver, tree, main, new File(root, "main"), copied, total, progress);
             copy(resolver, tree, zone, new File(root, "zone"), copied, total, progress);
             if (servers != null && !servers.isDirectory()) {
                 new File(root, "cod4x_servers.txt").delete();
                 copy(resolver, tree, servers, new File(root, "cod4x_servers.txt"), copied, total, progress);
+            }
+            if (serverCache != null && !serverCache.isDirectory()) {
+                new File(root, "servercache.dat").delete();
+                copy(resolver, tree, serverCache, new File(root, "servercache.dat"), copied, total, progress);
             }
             if (players != null)
                 copy(resolver, tree, players, new File(root, "players"), copied, total, progress);
