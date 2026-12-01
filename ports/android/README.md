@@ -8,6 +8,23 @@ frameworks is replaced.
 **You need your own copy of the original PC game.** Modern Warfare Remastered files will
 not work. The source and APK do not include any game data.
 
+## Status
+
+Early test build. What has been verified, using a PC copy of the game on the Linux host
+runner (same engine libraries, same GLES backend, Mesa's software GLES):
+
+- Single player: main menu, profile creation, loading and playing `killhouse`.
+- Multiplayer: main menu with the CoD4x patch loaded, and `mp_crash` on a local server.
+- Both texture paths (native S3TC and the CPU DXT decoder used on GPUs without it),
+  with GL error checking on every command and no errors.
+- CPU-side cost: with rasterization skipped, `killhouse` at 1920x1080 runs at 94-122 fps
+  on a 2.1 GHz virtualized Xeon core set, with the GL thread busy 6.5-9.5 ms per frame.
+
+Not yet verified on a phone: the APK builds, is signed and 16 KB page aligned, but the
+Android shell (activity, touch overlay, gamepad, audio, cinematics, downloads) and actual
+device frame rates have not been run on hardware. Please report results with the device
+model and `kisakcod.log`.
+
 ## Requirements
 
 - Android 8.0 (API 26) or later on a 64-bit ARM device (`arm64-v8a`), with OpenGL ES 3.0 or later.
