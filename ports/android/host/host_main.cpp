@@ -117,8 +117,9 @@ int main(int argc, char **argv)
         {
             lastReport = now;
             const auto stats = kisak::gles::GetFrameStats();
-            fprintf(stderr, "host: t=%.0fs frames=%llu fps=%.1f draws=%u programs=%u\n", now, static_cast<unsigned long long>(stats.frames),
-                    stats.lastSecondFps, stats.drawsLastFrame, stats.programsLinked);
+            fprintf(stderr, "host: t=%.0fs frames=%llu fps=%.1f draws=%u gl=%.2fms programs=%u\n", now,
+                    static_cast<unsigned long long>(stats.frames), stats.lastSecondFps, stats.drawsLastFrame, stats.glBusyMsPerFrame,
+                    stats.programsLinked);
         }
         if (now >= seconds)
         {

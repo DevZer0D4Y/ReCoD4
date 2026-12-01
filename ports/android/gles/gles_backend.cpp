@@ -47,6 +47,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <deque>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -147,6 +148,14 @@ struct Buffer
     // GL thread
     GLuint name = 0;
     bool streaming = false;
+    // Storage released by DISCARD, oldest first. Each is reused once its fence
+    // shows the GPU has finished every draw that read it.
+    struct Retired
+    {
+        GLuint name;
+        GLsync fence;
+    };
+    std::vector<Retired> retired;
 };
 
 struct Shader
@@ -637,7 +646,10 @@ private:
                 m_spaceCv.notify_all();
             }
             ApplyWindowChange();
+            const auto busyStart = std::chrono::steady_clock::now();
             Execute();
+            m_busySeconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - busyStart).count() - m_waitSeconds;
+            m_waitSeconds = 0.0;
             if (m_working.capacity() > 64u * 1024u * 1024u)
                 std::vector<uint8_t>().swap(m_working);
             else
@@ -844,6 +856,12 @@ private:
         m_uboAlignment = static_cast<uint32_t>(std::max(uboAlignment, 16));
         const char *debug = getenv("KISAK_GL_DEBUG");
         m_debug = debug && debug[0] == '1';
+#if !defined(__ANDROID__)
+        const char *skip = getenv("KISAK_GL_SKIP_DRAWS");
+        m_skipDraws = skip && skip[0] == '1';
+        if (m_skipDraws)
+            Log("KISAK_GL_SKIP_DRAWS: draws and clears are not rasterized (CPU profiling)");
+#endif
 
         const auto *renderer = reinterpret_cast<const char *>(glGetString(GL_RENDERER));
         const auto *version = reinterpret_cast<const char *>(glGetString(GL_VERSION));
@@ -860,8 +878,6 @@ private:
         glGenVertexArrays(1, &m_mainVao);
         glGenVertexArrays(1, &m_blitVao);
         glBindVertexArray(m_mainVao);
-        glGenBuffers(static_cast<GLsizei>(std::size(m_uniformBuffers)), m_uniformBuffers);
-        glGenBuffers(static_cast<GLsizei>(std::size(m_streamBuffers)), m_streamBuffers);
         glFrontFace(GL_CCW);
 
         // Dummy textures for samplers with nothing (or the wrong kind) bound.
@@ -1441,20 +1457,65 @@ void main() { color = texture(source, uv); }
         glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(b->length), nullptr, GL_STATIC_DRAW);
     }
 
+    void ForgetBufferName(GLuint name)
+    {
+        if (m_arrayBuffer == name)
+            m_arrayBuffer = ~0u;
+        if (m_elementBuffer == name)
+            m_elementBuffer = ~0u;
+        for (auto &attribute : m_attributes)
+            if (attribute.buffer == name)
+                attribute = AttributeState{attribute.enabled};
+        glDeleteBuffers(1, &name);
+    }
+
     void ExecuteDestroyBuffer(Buffer *b)
     {
         if (b->name)
+            ForgetBufferName(b->name);
+        for (const Buffer::Retired &retired : b->retired)
         {
-            if (m_arrayBuffer == b->name)
-                m_arrayBuffer = ~0u;
-            if (m_elementBuffer == b->name)
-                m_elementBuffer = ~0u;
-            for (auto &attribute : m_attributes)
-                if (attribute.buffer == b->name)
-                    attribute = AttributeState{attribute.enabled};
-            glDeleteBuffers(1, &b->name);
+            glDeleteSync(retired.fence);
+            ForgetBufferName(retired.name);
         }
         delete b;
+    }
+
+    static bool Signaled(GLsync fence)
+    {
+        const GLenum status = glClientWaitSync(fence, 0, 0);
+        return status == GL_ALREADY_SIGNALED || status == GL_CONDITION_SATISFIED;
+    }
+
+    // DISCARD: switch the buffer to storage no pending draw reads. Orphaning with
+    // glBufferData would make the driver allocate (and often clear) the whole
+    // buffer on every discard; recycling fenced storage avoids that churn.
+    void RenameBuffer(Buffer *b)
+    {
+        GLuint next = 0;
+        if (!b->retired.empty() && Signaled(b->retired.front().fence))
+        {
+            next = b->retired.front().name;
+            glDeleteSync(b->retired.front().fence);
+            b->retired.erase(b->retired.begin());
+        }
+        else if (b->retired.size() >= 8)
+        {
+            // Discarded faster than the GPU drains: wait for the oldest instead of growing without bound.
+            glClientWaitSync(b->retired.front().fence, GL_SYNC_FLUSH_COMMANDS_BIT, 1000000000ull);
+            next = b->retired.front().name;
+            glDeleteSync(b->retired.front().fence);
+            b->retired.erase(b->retired.begin());
+        }
+        b->retired.push_back({b->name, glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0)});
+        if (!next)
+        {
+            glGenBuffers(1, &next);
+            BindArrayBuffer(next);
+            glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(b->length), nullptr, GL_STREAM_DRAW);
+        }
+        b->name = next;
+        b->streaming = true;
     }
 
     void ExecuteUploadBuffer(const BufferUploadRecord &r, const uint8_t *data)
@@ -1465,16 +1526,12 @@ void main() { color = texture(source, uv); }
         const size_t size = std::min<size_t>(static_cast<size_t>(r.size), b->length - static_cast<size_t>(r.offset));
         if (!size)
             return;
-        BindArrayBuffer(b->name);
         if (r.update == BufferUpdate::Discard)
-        {
-            // DISCARD: orphan the storage; draws already issued keep the old contents.
-            glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(b->length), nullptr, GL_STREAM_DRAW);
-            b->streaming = true;
-        }
+            RenameBuffer(b); // draws already issued keep reading the old storage
+        BindArrayBuffer(b->name);
         if (r.update != BufferUpdate::Preserve)
         {
-            // NOOVERWRITE (and freshly orphaned storage) promises no pending draw reads
+            // NOOVERWRITE (and recycled DISCARD storage) promises no pending draw reads
             // this range; an unsynchronized map avoids the driver copying or stalling.
             void *mapped = glMapBufferRange(GL_ARRAY_BUFFER, static_cast<GLintptr>(r.offset), static_cast<GLsizeiptr>(size),
                                             GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT | GL_MAP_INVALIDATE_RANGE_BIT);
@@ -2240,7 +2297,13 @@ void main() { color = texture(source, uv); }
 
         const uint32_t count = VertexCount(r.primitive, r.primitiveCount);
         const GLenum mode = PrimitiveMode(r.primitive);
-        if (r.user)
+        if (m_skipDraws)
+        {
+            SetupAttributes(vs, state, 0, r.user ? m_currentStreamBuffer : 0, r.userOffset, r.userStride);
+            if (r.indexed && state.indices)
+                BindElementBuffer(state.indices->name);
+        }
+        else if (r.user)
         {
             SetupAttributes(vs, state, 0, m_currentStreamBuffer, r.userOffset, r.userStride);
             glDrawArrays(mode, 0, static_cast<GLsizei>(count));
@@ -2299,7 +2362,7 @@ void main() { color = texture(source, uv); }
             glClearStencil(r.stencil);
             bits |= GL_STENCIL_BUFFER_BIT;
         }
-        if (bits)
+        if (bits && !m_skipDraws)
             glClear(bits);
     }
 
@@ -2338,8 +2401,10 @@ void main() { color = texture(source, uv); }
 
     void ExecutePresent(const PresentRecord &r)
     {
+        const auto waitStart = std::chrono::steady_clock::now();
         ApplyWindowChange();
         WaitForWindow();
+        m_waitSeconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - waitStart).count();
         std::string screenshot;
         {
             std::lock_guard<std::mutex> lock(m_mutex);
@@ -2387,12 +2452,15 @@ void main() { color = texture(source, uv); }
         m_drawsThisFrame = 0;
         if (elapsed >= 1.0)
         {
+            m_stats.glBusyMsPerFrame = m_framesThisSecond ? m_busySeconds * 1000.0 / m_framesThisSecond : 0.0;
+            m_busySeconds = 0.0;
             m_stats.lastSecondFps = m_framesThisSecond / elapsed;
             m_framesThisSecond = 0;
             m_secondStart = now;
             static int reports = 0;
             if (++reports % 10 == 1)
-                Log("%.1f fps, %u draws per frame, %u programs", m_stats.lastSecondFps, m_stats.drawsLastFrame, m_stats.programsLinked);
+                Log("%.1f fps, %u draws per frame, GL thread %.2f ms per frame, %u programs", m_stats.lastSecondFps, m_stats.drawsLastFrame,
+                    m_stats.glBusyMsPerFrame, m_stats.programsLinked);
         }
     }
 
@@ -2458,23 +2526,63 @@ void main() { color = texture(source, uv); }
             }
             cursor += header.size;
         }
+        m_uniformSlotUsed = m_streamSlotUsed = nullptr;
         if (!m_uniformStaging.empty())
         {
-            m_currentUniformBuffer = m_uniformBuffers[m_uniformBufferIndex++ % std::size(m_uniformBuffers)];
-            glBindBuffer(GL_UNIFORM_BUFFER, m_currentUniformBuffer);
-            glBufferData(GL_UNIFORM_BUFFER, static_cast<GLsizeiptr>(m_uniformStaging.size()), m_uniformStaging.data(), GL_STREAM_DRAW);
+            m_currentUniformBuffer = UploadStream(m_uniformSlots, GL_UNIFORM_BUFFER, m_uniformStaging, m_uniformSlotUsed);
             for (int i = 0; i < 2; ++i)
-                m_uboBuffer[i] = ~0u; // re-specified storage: rebind ranges
+                m_uboBuffer[i] = ~0u; // new contents: rebind ranges
         }
         if (!m_streamStaging.empty())
         {
-            m_currentStreamBuffer = m_streamBuffers[m_streamBufferIndex++ % std::size(m_streamBuffers)];
-            BindArrayBuffer(m_currentStreamBuffer);
-            glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(m_streamStaging.size()), m_streamStaging.data(), GL_STREAM_DRAW);
+            m_currentStreamBuffer = UploadStream(m_streamSlots, GL_ARRAY_BUFFER, m_streamStaging, m_streamSlotUsed);
             for (auto &attribute : m_attributes)
                 if (attribute.buffer == m_currentStreamBuffer)
                     attribute.buffer = ~0u;
         }
+    }
+
+    // Per-batch staging buffers (constants, user vertices): reused once the GPU
+    // has finished the batch that last read them, so steady state allocates nothing.
+    struct StreamSlot
+    {
+        GLuint name = 0;
+        size_t capacity = 0;
+        GLsync fence = nullptr;
+    };
+
+    GLuint UploadStream(std::deque<StreamSlot> &slots, GLenum target, const std::vector<uint8_t> &data, StreamSlot *&used)
+    {
+        StreamSlot *slot = nullptr;
+        for (StreamSlot &candidate : slots)
+            if (!candidate.fence || Signaled(candidate.fence))
+            {
+                slot = &candidate;
+                break;
+            }
+        if (!slot)
+        {
+            slots.emplace_back();
+            slot = &slots.back();
+            glGenBuffers(1, &slot->name);
+        }
+        if (slot->fence)
+        {
+            glDeleteSync(slot->fence);
+            slot->fence = nullptr;
+        }
+        if (target == GL_ARRAY_BUFFER)
+            BindArrayBuffer(slot->name);
+        else
+            glBindBuffer(target, slot->name);
+        if (slot->capacity < data.size())
+        {
+            slot->capacity = std::max<size_t>(data.size() + data.size() / 2, 256u * 1024u);
+            glBufferData(target, static_cast<GLsizeiptr>(slot->capacity), nullptr, GL_STREAM_DRAW);
+        }
+        glBufferSubData(target, 0, static_cast<GLsizeiptr>(data.size()), data.data());
+        used = slot;
+        return slot->name;
     }
 
     void CheckError(Op op)
@@ -2525,6 +2633,14 @@ void main() { color = texture(source, uv); }
             if (m_debug)
                 CheckError(header.op);
             cursor += header.size;
+        }
+        if (m_uniformSlotUsed || m_streamSlotUsed)
+        {
+            GLsync fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+            if (m_uniformSlotUsed)
+                m_uniformSlotUsed->fence = fence;
+            if (m_streamSlotUsed)
+                m_streamSlotUsed->fence = m_uniformSlotUsed ? glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0) : fence;
         }
     }
 
@@ -2589,10 +2705,10 @@ void main() { color = texture(source, uv); }
     GLuint m_dummyCube = 0;
     GLuint m_dummy3D = 0;
     GLuint m_dummyDepth = 0;
-    GLuint m_uniformBuffers[4] = {};
-    GLuint m_streamBuffers[4] = {};
-    uint32_t m_uniformBufferIndex = 0;
-    uint32_t m_streamBufferIndex = 0;
+    std::deque<StreamSlot> m_uniformSlots; // deque: slot pointers stay valid as it grows
+    std::deque<StreamSlot> m_streamSlots;
+    StreamSlot *m_uniformSlotUsed = nullptr;
+    StreamSlot *m_streamSlotUsed = nullptr;
     GLuint m_currentUniformBuffer = 0;
     GLuint m_currentStreamBuffer = 0;
     std::vector<uint8_t> m_uniformStaging;
@@ -2646,6 +2762,9 @@ void main() { color = texture(source, uv); }
     // Frame statistics
     uint32_t m_drawsThisFrame = 0;
     uint32_t m_framesThisSecond = 0;
+    double m_busySeconds = 0.0;
+    double m_waitSeconds = 0.0;
+    bool m_skipDraws = false; // host profiling: everything but rasterization
     std::chrono::steady_clock::time_point m_secondStart{};
 };
 

@@ -26,6 +26,7 @@ struct FrameStats
     double lastSecondFps = 0.0; // frames presented during the most recent whole second
     uint32_t drawsLastFrame = 0;
     uint32_t programsLinked = 0;
+    double glBusyMsPerFrame = 0.0; // GL thread time spent executing commands, per presented frame
 };
 FrameStats GetFrameStats();
 
