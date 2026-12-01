@@ -10,6 +10,8 @@ COD4iOS includes single-player and CoD4x multiplayer in one app, with touch cont
 
 **Android:** COD4Android is the same game for Android phones and handhelds. See the [Android tutorial](#android-tutorial) below.
 
+**Nintendo Switch (test build):** COD4Switch runs as homebrew on a Switch with custom firmware. See the [Nintendo Switch tutorial](#nintendo-switch-tutorial) below.
+
 If you want to support me and remain up-to-date about this and other projects, you can in different ways:
 
 Ko-Fi: https://ko-fi.com/dev_zer0
@@ -210,6 +212,45 @@ Install a newer APK over the current one; your game files, profiles and saves st
 - **Crashes or glitches:** the console log is `kisakcod.log` in the game folder (the previous run is `kisakcod.previous.log`). Include it, the device model and the Android version when reporting a bug.
 
 Building the APK from source, and how the Android port is put together, are described in [ports/android/README.md](https://github.com/DevZer0D4Y/ReCoD4/blob/android/ports/android/README.md) on the `android` branch.
+
+## Nintendo Switch tutorial
+
+COD4Switch is the same game as homebrew for the Nintendo Switch: single player and CoD4x multiplayer, played with Joy-Con, handheld controls or a Pro Controller. **It is a test build that has not yet run on a console;** please report how it goes, with `sdmc:/switch/cod4/kisakcod.log`.
+
+### What you need
+
+- A Switch with custom firmware (for example Atmosphère) and the Homebrew Menu. An unmodified Switch cannot run it.
+- Your PC game's `main` folder, `zone` folder and `localization.txt` (about 7 GB), and that much free space on the microSD card.
+- Internet access for multiplayer and the first CoD4x patch download.
+
+### 1. Copy the files to the microSD card
+
+Put `cod4sp.nro` and `cod4mp.nro` from the release, and `localization.txt`, `main` and `zone` from your PC game, in `sdmc:/switch/cod4/`:
+
+```text
+sdmc:/switch/cod4/
+├── cod4sp.nro
+├── cod4mp.nro
+├── localization.txt
+├── main/
+└── zone/
+```
+
+For cutscenes, add the converted `.mp4` files to `main/video/` (see [Enable the cutscenes](#enable-the-cutscenes)). To bring your multiplayer servers, profiles and saves over from an iPhone or Android device, copy `cod4x_servers.txt`, `servercache.dat` and `players/` from its game folder too.
+
+### 2. Start the game
+
+1. Hold **R** while starting any game to open the Homebrew Menu with full memory (title takeover). From the Album, COD4 does not have enough memory and says so.
+2. Choose **COD4 Single Player** or **COD4 Multiplayer**. They are separate programs; choosing the other mode in the game menu closes the game and tells you which one to open.
+3. The first multiplayer start downloads the official CoD4x compatibility patch, as on iOS and Android.
+
+### 3. Controls and settings
+
+Buttons follow the Xbox layout by position, as on iOS and Android: **B** selects and **A** goes back in menus, **+** opens the pause menu, ZL/ZR aim and fire. In handheld mode, menus can be tapped. Text fields open the system keyboard.
+
+Settings go in `sdmc:/switch/cod4/switch_settings.txt`, for example `resolution=960x540` for a higher frame rate (the default is 1280x720) or `commandline=+set cg_drawFPS 1`.
+
+More details, including building from source, are in [ports/switch/README.md](ports/switch/README.md).
 
 ## Build from source
 

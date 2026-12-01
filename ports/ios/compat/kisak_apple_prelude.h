@@ -1,12 +1,40 @@
 #pragma once
 
-// Force-included into every engine translation unit on Apple, Android and
-// Linux targets (the Android port and its Linux host runner share it).
+// Force-included into every engine translation unit on Apple, Android, Linux
+// and Nintendo Switch targets (the Android port, its Linux host runner and the
+// Switch homebrew build share it).
 // Supplies the handful of MSVC CRT and Win32 names the decompiled engine uses
 // without platform guards. Anything with real behaviour (threads, files,
 // windows, input) is implemented in ports/ios/platform, not faked here.
 
-#if defined(__APPLE__) || defined(__ANDROID__) || defined(__linux__)
+#if defined(__APPLE__) || defined(__ANDROID__) || defined(__linux__) || defined(__SWITCH__)
+
+#if defined(__GNUC__) && !defined(__clang__)
+// GCC (devkitA64 for the Switch) has none of the MSVC keywords clang accepts
+// with -fms-extensions. Calling conventions mean nothing on arm64.
+#define __cdecl
+#define __fastcall
+#define __thiscall
+#ifndef __stdcall
+#define __stdcall
+#endif
+#define __forceinline inline __attribute__((always_inline))
+#define __int64 long long
+#define __int32 int
+#define __int16 short
+#define __int8 char
+#define __declspec(spec) KISAK_DECLSPEC_##spec
+#define KISAK_DECLSPEC_align(n) __attribute__((aligned(n)))
+#define KISAK_DECLSPEC_dllexport
+#define KISAK_DECLSPEC_dllimport
+#define KISAK_DECLSPEC_noreturn __attribute__((noreturn))
+#define KISAK_DECLSPEC_noinline __attribute__((noinline))
+#define KISAK_DECLSPEC_thread __thread
+#define KISAK_DECLSPEC_naked
+#define KISAK_DECLSPEC_novtable
+#define KISAK_DECLSPEC_selectany __attribute__((weak))
+#define __debugbreak() __builtin_trap()
+#endif
 
 #if !defined(__APPLE__) && !defined(KISAK_POSIX_PORT)
 // Selects the native 64-bit port paths the engine guards with __APPLE__.
@@ -50,6 +78,8 @@ typedef struct _OSVERSIONINFOA {
 
 #if defined(__APPLE__) || defined(__ANDROID__)
 #define _iobuf __sFILE // FILE in the Apple and bionic C libraries
+#elif defined(__SWITCH__)
+#define _iobuf __sFILE // FILE in newlib
 #else
 #define _iobuf _IO_FILE // glibc
 #endif
@@ -176,6 +206,27 @@ inline char *_itoa(int value, char *buffer, int radix)
     return buffer;
 }
 
+#if defined(__GNUC__) && !defined(__clang__)
+// MSVC bit-scan intrinsics (clang provides them under -fms-extensions). They
+// scan 32-bit masks; callers pass DWORD, unsigned long or unsigned int pointers.
+template<typename I, typename M> inline unsigned char _BitScanReverse(I *index, M mask)
+{
+    const uint32_t value = static_cast<uint32_t>(mask);
+    if (!value)
+        return 0;
+    *index = static_cast<I>(31 - __builtin_clz(value));
+    return 1;
+}
+template<typename I, typename M> inline unsigned char _BitScanForward(I *index, M mask)
+{
+    const uint32_t value = static_cast<uint32_t>(mask);
+    if (!value)
+        return 0;
+    *index = static_cast<I>(__builtin_ctz(value));
+    return 1;
+}
+#endif
+
 // MMX state reset; arm64 has no MMX state to clear.
 inline void _m_empty() {}
 
@@ -207,4 +258,4 @@ inline BOOL QueryPerformanceCounter(LARGE_INTEGER *count)
 #include "kisak_win32_file_api.h"
 #endif
 
-#endif // __APPLE__ || __ANDROID__ || __linux__
+#endif // __APPLE__ || __ANDROID__ || __linux__ || __SWITCH__

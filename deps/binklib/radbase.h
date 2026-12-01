@@ -192,7 +192,7 @@
         #endif
       #endif
 
-  #elif defined(linux)
+  #elif defined(linux) || defined(__SWITCH__)
 
       #define __RADLINUX__
       #define __RADX86__

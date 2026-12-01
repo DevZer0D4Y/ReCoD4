@@ -1,6 +1,9 @@
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
 #endif
+#if defined(__SWITCH__)
+#include "switch_platform.h"
+#endif
 #include <execinfo.h>
 #include <cstdlib>
 #include <fcntl.h>
@@ -85,6 +88,9 @@ void Sys_Error(const char *error, ...)
     va_end(va);
 
     fprintf(stderr, "Sys_Error: %s\n", string);
+#if defined(__SWITCH__)
+    KisakSwitch_SetFatalMessage(string); // shown once the engine has stopped
+#endif
     {
         void *frames[64];
         const int frameCount = backtrace(frames, 64);
@@ -291,6 +297,10 @@ static void Sys_FindInfo()
 #else
 static int Sys_SystemMemoryMB()
 {
+#if defined(__SWITCH__)
+    const uint64_t total = KisakSwitch_TotalMemory() / (1024 * 1024);
+    return total == 0 ? 1024 : total > 1024 ? 1024 : static_cast<int>(total);
+#endif
     const long pages = sysconf(_SC_PHYS_PAGES);
     const long pageSize = sysconf(_SC_PAGESIZE);
     if (pages <= 0 || pageSize <= 0)
@@ -303,6 +313,10 @@ static int Sys_SystemMemoryMB()
 static void Sys_ReadCpuName(char *buffer, size_t size)
 {
     I_strncpyz(buffer, "arm64", size);
+#if defined(__SWITCH__)
+    I_strncpyz(buffer, "NVIDIA Tegra X1", size);
+    return;
+#endif
 #if defined(__ANDROID__)
     char model[PROP_VALUE_MAX] = {};
     char manufacturer[PROP_VALUE_MAX] = {};
@@ -337,7 +351,11 @@ static void Sys_ReadCpuName(char *buffer, size_t size)
 static void Sys_FindInfo()
 {
     sys_info.logicalCpuCount = Sys_GetCpuCount();
+#if defined(__SWITCH__)
+    const long online = 3; // application cores; the fourth belongs to the system
+#else
     const long online = sysconf(_SC_NPROCESSORS_ONLN);
+#endif
     sys_info.physicalCpuCount = online > 0 ? static_cast<int>(online) : sys_info.logicalCpuCount;
     // The Windows build benchmarks x86 cores to pick default detail settings;
     // report a fixed rating like the Apple build does.

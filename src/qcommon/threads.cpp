@@ -7,6 +7,9 @@
 #include <pthread.h>
 #include <sched.h>
 #endif
+#if defined(__SWITCH__)
+#include "switch_platform.h"
+#endif
 
 #include <universal/assertive.h>
 
@@ -144,6 +147,8 @@ uint32_t __cdecl Sys_GetCurrentThreadId()
     return GetCurrentThreadId();
 #elif defined(__APPLE__)
     return pthread_mach_thread_np(pthread_self());
+#elif defined(__SWITCH__)
+    return KisakSwitch_CurrentThreadId();
 #else
     return static_cast<uint32_t>(gettid());
 #endif
@@ -288,6 +293,8 @@ void __cdecl SetThreadName(uint32_t threadId, const char* threadName)
     {
 #if defined(__APPLE__)
         pthread_setname_np(threadName);
+#elif defined(__SWITCH__)
+        (void)threadName; // Horizon threads have no names
 #else
         // Linux limits thread names to 15 characters plus the terminator.
         char name[16];

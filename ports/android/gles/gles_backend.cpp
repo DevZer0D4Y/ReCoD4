@@ -35,6 +35,15 @@
 #include <android/native_window.h>
 #endif
 
+// Platforms that present to a real window: Android (ANativeWindow) and the
+// Switch (libnx NWindow). The Linux host runner renders offscreen.
+#if defined(__ANDROID__) || defined(__SWITCH__)
+#define KISAK_GLES_WINDOWED 1
+#endif
+#if defined(__SWITCH__)
+extern "C" void KisakSwitch_SpreadThread(int preferredCore); // ports/switch/platform
+#endif
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -631,7 +640,11 @@ private:
 
     void Run()
     {
+#if defined(__SWITCH__)
+        KisakSwitch_SpreadThread(1); // the engine's main thread starts on core 0
+#else
         pthread_setname_np(pthread_self(), "KisakGL");
+#endif
         const bool ok = InitEgl() && InitGl();
         {
             std::lock_guard<std::mutex> lock(m_mutex);
@@ -645,12 +658,14 @@ private:
         {
             {
                 std::unique_lock<std::mutex> lock(m_mutex);
-                while (m_pending.empty() && !m_windowChanged)
+                while (m_pending.empty() && !m_windowChanged && !m_shutdown)
                 {
                     m_consumerWaiting = true;
                     m_cv.wait(lock);
                 }
                 m_consumerWaiting = false;
+                if (m_shutdown)
+                    break;
                 m_pending.swap(m_working);
                 m_spaceCv.notify_all();
             }
@@ -664,13 +679,43 @@ private:
             else
                 m_working.clear();
         }
+        // Shutdown(): release the window and the driver before the process
+        // (or, on the Switch, the homebrew loader) takes them back.
+        DestroyWindowSurface();
+        eglMakeCurrent(m_display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+        if (m_pbuffer != EGL_NO_SURFACE)
+            eglDestroySurface(m_display, m_pbuffer);
+        eglDestroyContext(m_display, m_context);
+        eglTerminate(m_display);
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            m_stopped = true;
+        }
+        m_windowCv.notify_all();
     }
+
+public:
+    // Stops the GL thread after the batch it is executing. Engine threads that
+    // keep recording afterwards are never consumed; callers stop them first or
+    // do not care (process exit). Returns false if the thread did not finish in time.
+    bool Shutdown(std::chrono::milliseconds timeout)
+    {
+        std::unique_lock<std::mutex> lock(m_mutex);
+        if (!m_initOk)
+            return true;
+        m_shutdown = true;
+        m_cv.notify_all();
+        m_spaceCv.notify_all();
+        return m_windowCv.wait_for(lock, timeout, [this] { return m_stopped; });
+    }
+
+private:
 
     // ---------------- EGL ----------------
 
     bool InitEgl()
     {
-#if defined(__ANDROID__)
+#if defined(KISAK_GLES_WINDOWED)
         m_display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
 #else
         // The host runner is headless: Mesa's surfaceless platform needs no display server.
@@ -690,6 +735,8 @@ private:
             EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT_KHR,
 #if defined(__ANDROID__)
             EGL_SURFACE_TYPE, EGL_WINDOW_BIT | EGL_PBUFFER_BIT,
+#elif defined(__SWITCH__)
+            EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
 #else
             EGL_SURFACE_TYPE, EGL_PBUFFER_BIT,
 #endif
@@ -763,6 +810,22 @@ private:
         eglQuerySurface(m_display, m_surface, EGL_WIDTH, &m_surfaceWidth);
         eglQuerySurface(m_display, m_surface, EGL_HEIGHT, &m_surfaceHeight);
         Log("window surface %dx%d", m_surfaceWidth, m_surfaceHeight);
+#elif defined(__SWITCH__)
+        // `window` is the libnx NWindow; its buffer size is set by the shell
+        // (ports/switch/app/switch_main.cpp) before it is handed over.
+        m_surface = eglCreateWindowSurface(m_display, m_config, static_cast<EGLNativeWindowType>(window), nullptr);
+        if (m_surface == EGL_NO_SURFACE)
+        {
+            Log("eglCreateWindowSurface failed (0x%x)", eglGetError());
+            MakeCurrentWithoutWindow();
+            return;
+        }
+        eglMakeCurrent(m_display, m_surface, m_surface, m_context);
+        // Uncapped, as on Android; the display still shows whole frames.
+        eglSwapInterval(m_display, 0);
+        eglQuerySurface(m_display, m_surface, EGL_WIDTH, &m_surfaceWidth);
+        eglQuerySurface(m_display, m_surface, EGL_HEIGHT, &m_surfaceHeight);
+        Log("window surface %dx%d", m_surfaceWidth, m_surfaceHeight);
 #else
         (void)window; // headless host runner: presents go to the offscreen target
 #endif
@@ -804,7 +867,7 @@ private:
 
     bool WaitForWindow()
     {
-#if defined(__ANDROID__)
+#if defined(KISAK_GLES_WINDOWED)
         while (m_surface == EGL_NO_SURFACE)
         {
             {
@@ -2540,7 +2603,7 @@ void main() { color = texture(source, uv); }
         Texture *back = r.backBuffer.texture;
         if (!screenshot.empty() && back && back->name)
             WriteScreenshot(back, screenshot);
-#if defined(__ANDROID__)
+#if defined(KISAK_GLES_WINDOWED)
         if (m_surface != EGL_NO_SURFACE)
         {
             glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
@@ -2792,6 +2855,8 @@ void main() { color = texture(source, uv); }
     std::string m_shaderCacheDir;
     std::string m_screenshotPath;
     std::thread m_thread;
+    bool m_shutdown = false; // guarded by m_mutex
+    bool m_stopped = false;  // guarded by m_mutex
 
     std::mutex m_statsMutex;
     gles::FrameStats m_stats;
@@ -3170,6 +3235,11 @@ void RequestScreenshot(const char *path)
 FrameStats GetFrameStats()
 {
     return kisak::metal::g ? kisak::metal::g->Stats() : FrameStats{};
+}
+
+bool Shutdown()
+{
+    return kisak::metal::g ? kisak::metal::g->Shutdown(std::chrono::seconds(3)) : true;
 }
 
 const char *RendererDescription()

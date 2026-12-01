@@ -15,7 +15,9 @@
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
+#if !defined(__SWITCH__)
 #include <ifaddrs.h>
+#endif
 #include <net/if.h>
 #include <netdb.h>
 #include <netinet/in.h>
@@ -142,6 +144,18 @@ char __cdecl Sys_SendPacket(int length, unsigned char *data, netadr_t to)
 
 void Sys_ShowIP()
 {
+#if defined(__SWITCH__)
+    // libnx reports the console's current IPv4 address (network byte order).
+    in_addr address{};
+    address.s_addr = static_cast<in_addr_t>(gethostid());
+    char text[INET_ADDRSTRLEN] = {};
+    inet_ntop(AF_INET, &address, text, sizeof(text));
+    if (address.s_addr)
+        Com_Printf(CON_CHANNEL_SYSTEM, "IP: %s\n", text);
+    else
+        Com_Printf(CON_CHANNEL_SYSTEM, "NET: no network connection\n");
+    return;
+#else
     ifaddrs *interfaces = nullptr;
     if (getifaddrs(&interfaces) != 0 || !interfaces)
     {
@@ -160,6 +174,7 @@ void Sys_ShowIP()
         Com_Printf(CON_CHANNEL_SYSTEM, "IP: %s (%s)\n", text, entry->ifa_name);
     }
     freeifaddrs(interfaces);
+#endif
 }
 
 // "1.2.3.4", "1.2.3.4:28960", "localhost" or a host name, as the original accepted.

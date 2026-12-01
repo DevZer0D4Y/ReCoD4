@@ -3,6 +3,8 @@ cmake_minimum_required(VERSION 3.22)
 # COD4 Android: the single-player and multiplayer engines as native libraries
 # for the Android app (ports/android/app), plus a Linux host runner that drives
 # the same engine and GLES backend headlessly for testing with real game data.
+# The Nintendo Switch build (ports/switch) adds this project as a subdirectory
+# and links the same engine and GLES libraries into homebrew NROs.
 #
 # Engine source lists come from the Windows build (scripts/*_files.cmake), and
 # the portable parts of the iOS port (ports/ios) are reused unchanged: the D3D9
@@ -24,6 +26,11 @@ if(ANDROID)
     set(KISAK_TARGET_ANDROID ON)
 else()
     set(KISAK_TARGET_ANDROID OFF)
+endif()
+set(SWITCH_PORT_DIR "${KISAK_ROOT}/ports/switch")
+if(NINTENDO_SWITCH)
+    # Mesa, OpenAL Soft, curl, FFmpeg and zlib from devkitPro's portlibs.
+    include_directories(SYSTEM "${DEVKITPRO}/portlibs/switch/include")
 endif()
 
 option(KISAK_BUILD_SP "Build the single-player engine" ON)
@@ -81,6 +88,21 @@ endforeach()
 list(FILTER KISAK_MP_SOURCES INCLUDE REGEX "\\.(c|cpp)$")
 list(REMOVE_ITEM KISAK_MP_SOURCES ${KISAK_ENGINE_WINDOWS_ONLY})
 list(REMOVE_DUPLICATES KISAK_MP_SOURCES)
+
+# The engine carries zlib 1.1.4 (deps/zlib). On the Switch every library is
+# static, and curl and FFmpeg need devkitPro's zlib, so the engine uses that one
+# too: it only calls the stable public API (inflate/deflate and crc32), whose
+# z_stream layout has not changed. maketree.c there is a stand-alone tool.
+if(NINTENDO_SWITCH)
+    set(KISAK_SYSTEM_ZLIB_DEFAULT ON)
+else()
+    set(KISAK_SYSTEM_ZLIB_DEFAULT OFF)
+endif()
+option(KISAK_SYSTEM_ZLIB "Link the platform zlib instead of the engine's zlib 1.1.4" ${KISAK_SYSTEM_ZLIB_DEFAULT})
+if(KISAK_SYSTEM_ZLIB)
+    list(FILTER KISAK_SP_SOURCES EXCLUDE REGEX "/deps/zlib/")
+    list(FILTER KISAK_MP_SOURCES EXCLUDE REGEX "/deps/zlib/")
+endif()
 
 # Port sources shared with iOS. Everything here is plain C++ over POSIX.
 set(KISAK_PORT_COMMON_SOURCES
@@ -141,6 +163,12 @@ if(ANDROID)
     set(ALSOFT_ENABLE_MODULES OFF CACHE BOOL "" FORCE)
     set(ALSOFT_NO_CONFIG_UTIL ON CACHE BOOL "" FORCE)
     add_subdirectory("${KISAK_ROOT}/third-party/openal-soft" "${CMAKE_CURRENT_BINARY_DIR}/openal" EXCLUDE_FROM_ALL)
+elseif(NINTENDO_SWITCH)
+    # devkitPro's switch-openal-soft, which plays through SDL2's audio output.
+    add_library(OpenAL::OpenAL INTERFACE IMPORTED)
+    set_target_properties(OpenAL::OpenAL PROPERTIES
+        INTERFACE_INCLUDE_DIRECTORIES "${DEVKITPRO}/portlibs/switch/include"
+        INTERFACE_LINK_LIBRARIES "openal;SDL2;pthread;m")
 else()
     # The host runner links the system OpenAL Soft (headless runs select its
     # null backend with ALSOFT_DRIVERS=null); the vendored copy does not build
@@ -173,6 +201,9 @@ target_include_directories(kisakcod_gles PUBLIC "${IOS_DIR}/d3d9/metal" "${ANDRO
 target_compile_options(kisakcod_gles PRIVATE -fPIC)
 if(ANDROID)
     target_link_libraries(kisakcod_gles PUBLIC EGL GLESv3)
+elseif(NINTENDO_SWITCH)
+    # Mesa (nouveau) for Switch homebrew.
+    target_link_libraries(kisakcod_gles PUBLIC EGL GLESv2 glapi drm_nouveau nx)
 else()
     # Mesa ships the GLES 3 entry points in libGLESv2.
     target_link_libraries(kisakcod_gles PUBLIC EGL GLESv2)
@@ -182,20 +213,34 @@ endif()
 # Platform services that need Android APIs (JNI, NDK media). Kept out of the
 # engine libraries: the engine's Windows prelude must not see these headers.
 
-set(KISAK_PLATFORM_SOURCES
-    "${ANDROID_PORT_DIR}/platform/android_engine_mode.cpp"
-    "${ANDROID_PORT_DIR}/platform/android_download.cpp"
-    "${ANDROID_PORT_DIR}/platform/android_video.cpp"
-    "${ANDROID_PORT_DIR}/platform/android_backtrace.cpp"
-    "${ANDROID_PORT_DIR}/platform/android_jni.cpp"
-    "${IOS_DIR}/platform/apple_master.cpp"
-)
+if(NINTENDO_SWITCH)
+    set(KISAK_PLATFORM_SOURCES
+        "${SWITCH_PORT_DIR}/platform/switch_engine_mode.cpp"
+        "${SWITCH_PORT_DIR}/platform/switch_download.cpp"
+        "${SWITCH_PORT_DIR}/platform/switch_video.cpp"
+        "${SWITCH_PORT_DIR}/platform/switch_posix.cpp"
+        "${IOS_DIR}/platform/apple_master.cpp"
+    )
+else()
+    set(KISAK_PLATFORM_SOURCES
+        "${ANDROID_PORT_DIR}/platform/android_engine_mode.cpp"
+        "${ANDROID_PORT_DIR}/platform/android_download.cpp"
+        "${ANDROID_PORT_DIR}/platform/android_video.cpp"
+        "${ANDROID_PORT_DIR}/platform/android_backtrace.cpp"
+        "${ANDROID_PORT_DIR}/platform/android_jni.cpp"
+        "${IOS_DIR}/platform/apple_master.cpp"
+    )
+endif()
 add_library(kisakcod_android_platform STATIC ${KISAK_PLATFORM_SOURCES})
 target_compile_features(kisakcod_android_platform PRIVATE cxx_std_20)
 target_compile_options(kisakcod_android_platform PRIVATE -fPIC)
 target_include_directories(kisakcod_android_platform PUBLIC "${ANDROID_PORT_DIR}/platform" PRIVATE "${IOS_DIR}/platform" "${IOS_DIR}/engine")
 if(ANDROID)
     target_link_libraries(kisakcod_android_platform PUBLIC android log)
+elseif(NINTENDO_SWITCH)
+    target_include_directories(kisakcod_android_platform PUBLIC "${SWITCH_PORT_DIR}/compat/include" "${SWITCH_PORT_DIR}/platform")
+    target_link_libraries(kisakcod_android_platform PUBLIC
+        avformat avcodec swresample swscale avutil dav1d bz2 curl z OpenAL::OpenAL nx pthread m)
 else()
     target_link_libraries(kisakcod_android_platform PUBLIC pthread dl)
 endif()
@@ -210,6 +255,12 @@ function(kisak_engine_library name mode sources)
     target_compile_features(${name} PRIVATE cxx_std_20)
     target_compile_definitions(${name} PRIVATE
         ${mode} CINEMA USE_SEPARATE_BLIT_TEXTURE KISAK_OPENAL RELEASE_ASSERTS KISAK_POSIX_PORT)
+    if(NINTENDO_SWITCH)
+        # newlib gaps (sys/mman.h, ...) filled in ports/switch/compat.
+        target_include_directories(${name} BEFORE PRIVATE "${SWITCH_PORT_DIR}/compat/include" "${SWITCH_PORT_DIR}/platform")
+        # GCC (devkitA64) is stricter than clang about the decompiled code's casts.
+        target_compile_options(${name} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fpermissive>)
+    endif()
     target_include_directories(${name} PRIVATE
         "${SRC_DIR}"
         "${DEPS_DIR}"
@@ -245,7 +296,9 @@ target_compile_options(kisakcod_zoneload PRIVATE -fsigned-char -fPIC)
 # ---------------------------------------------------------------------------
 # Products
 
-if(ANDROID)
+if(NINTENDO_SWITCH)
+    # Products (one NRO per engine) are defined in ports/switch/CMakeLists.txt.
+elseif(ANDROID)
     # One shared library per engine. KISAK_MP changes struct layouts, so the two
     # can never share a binary; the activity loads exactly one per process.
     foreach(mode sp mp)

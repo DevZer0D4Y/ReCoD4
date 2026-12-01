@@ -165,7 +165,11 @@ uint32_t Win_InitThreads()
 {
     // Apple platforms expose no thread affinity control; record the CPU count
     // the engine uses to size its worker threads and leave placement to the OS.
+#if defined(__SWITCH__)
+    const long online = 3; // application cores; the fourth belongs to the system
+#else
     const long online = sysconf(_SC_NPROCESSORS_ONLN);
+#endif
     const uint32_t cpuCount = online > 0 ? static_cast<uint32_t>(online) : 1;
     s_affinityMaskForProcess = 0xFFFFFFFF;
     s_cpuCount = cpuCount > 4 ? 4 : cpuCount;

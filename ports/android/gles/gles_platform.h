@@ -7,7 +7,7 @@
 
 namespace kisak::gles {
 
-// Replaces the presentation window (ANativeWindow* on Android). Passing null
+// Replaces the presentation window (ANativeWindow* on Android, NWindow* on the Switch). Passing null
 // releases the current surface; the call returns once the GL thread no longer
 // uses the old window, as Android's surfaceDestroyed requires. Presents block
 // while no window is set, which pauses the engine with the activity.
@@ -29,6 +29,10 @@ struct FrameStats
     double glBusyMsPerFrame = 0.0; // GL thread time spent executing commands, per presented frame
 };
 FrameStats GetFrameStats();
+
+// Stops the GL thread and releases the window and EGL (Switch exit path).
+// Returns false if the GL thread did not finish within a few seconds.
+bool Shutdown();
 
 // Renderer and version strings of the active context ("" before initialization).
 const char *RendererDescription();

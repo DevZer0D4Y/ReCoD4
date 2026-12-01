@@ -265,7 +265,7 @@
               #endif
               
             #else
-              #ifdef linux
+              #if defined(linux) || defined(__SWITCH__)
                 #define IS_LINUX
                 #define IS_32
                 #define IS_LE
