@@ -48,12 +48,12 @@ extern "C" const char *KisakApple_GetEngineMode()
     std::lock_guard<std::mutex> guard(g_modeLock);
     if (!g_mode[0])
     {
-        strcpy(g_mode, "mp");
+        strcpy(g_mode, "sp");
         if (FILE *file = fopen(ModeFilePath().c_str(), "r"))
         {
             char text[8] = {};
-            if (fgets(text, sizeof(text), file) && strncmp(text, "sp", 2) == 0)
-                strcpy(g_mode, "sp");
+            if (fgets(text, sizeof(text), file) && strncmp(text, "mp", 2) == 0)
+                strcpy(g_mode, "mp");
             fclose(file);
         }
     }

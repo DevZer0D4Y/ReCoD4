@@ -27,7 +27,7 @@ model and `kisakcod.log`.
 
 ## Requirements
 
-- Android 8.0 (API 26) or later on a 64-bit ARM device (`arm64-v8a`), with OpenGL ES 3.0 or later.
+- Android 7.0 (API 24) or later on a 64-bit ARM device (`arm64-v8a`), with OpenGL ES 3.0 or later.
 - Your PC game's `main` folder, `zone` folder and `localization.txt`, plus enough free
   storage for them (about 7 GB for a full installation).
 - Internet access for multiplayer and the first CoD4x patch download.
@@ -56,7 +56,9 @@ Either:
 - **Import on the device:** put `localization.txt`, `main` and `zone` in any folder (for
   example `Download/COD4`), open the app, tap **Import game folder…** and choose that
   folder. A folder that contains a `Call of Duty 4` folder with the files also works.
-  Interrupted imports resume where they stopped.
+  Interrupted imports resume where they stopped. If the folder is a copy of the iPhone's
+  COD4iOS folder, its `cod4x_servers.txt` (the multiplayer servers you joined there) comes
+  along too, and so do its `players` profiles and saves when this device has none yet.
 - **Copy over USB:** connect the phone to a computer in file-transfer mode and copy the
   three items into `Android/data/com.devz.cod4android/files/` (open the app once first
   so the folder exists).
@@ -74,14 +76,18 @@ bash ports/ios/scripts/convert_videos.sh "/path/to/Call of Duty 4" all
 
 ## Playing
 
-The app starts in multiplayer on a fresh install. Choosing **Single Player** or
-**Multiplayer** in the game menu switches engines: the two cannot share a process, so the
-app offers to restart itself and loads the selected engine.
+The app starts in single player on a fresh install (the iOS app starts in multiplayer).
+Choosing **Multiplayer** or **Single Player** in the game menu switches engines: the two
+cannot share a process, so the app offers to restart itself and loads the selected engine.
 
 On the first multiplayer launch the app downloads and verifies the public CoD4x
 compatibility patch (`cod4x_patchv2.ff`, pinned revision, SHA-256 checked), exactly like
 the iOS app. Server filtering, authentication behaviour and mod/custom-map downloads are
-the same as on iOS (see the main README).
+the same as on iOS (see the main README): a fresh install lists the servers from the
+built-in verified list that the CoD4x master currently reports, plus servers you joined
+in the last 14 days (`cod4x_servers.txt`). To see exactly what your iPhone lists, copy its
+`cod4x_servers.txt` into the game folder. `show_all_servers=1` (below) lists every server
+the master reports instead; servers that require Steam will refuse the connection.
 
 ### Controls
 
@@ -97,15 +103,32 @@ Android-specific additions:
 
 The engine frame rate is uncapped (`com_maxfps 0`) and presentation does not wait for
 vertical blank; the app also asks for the display's highest refresh rate. Actual FPS
-depends on the device. On slower GPUs, rendering below native resolution helps: create
-`android_settings.txt` in the game folder containing
+depends on the device.
+
+What the app adjusts by itself, from the GPU and memory it finds at start:
+
+- **Render resolution.** Flagship-class GPUs (Adreno 640 and newer, Mali-G77/G78/G610 and
+  newer, Immortalis, Xclipse) render at native resolution. Other GPUs render with the
+  short side capped at 720 pixels, and the display hardware scales the image up; on a
+  720p screen, as on most retro handhelds, nothing changes.
+- **Textures without DXT hardware** (most Mali GPUs): opaque DXT1 textures are stored as
+  RGB565 instead of RGBA8, halving their memory and bandwidth. DXT1 colours are 5:6:5 to
+  begin with, so the difference is barely visible.
+- **Low memory:** below about 4.5 GB of RAM on such GPUs, texture detail is reduced one
+  step (`r_picmip 1`).
+
+Overrides, in `android_settings.txt` in the game folder (one `key=value` per line):
 
 ```text
-render_scale=0.75
+render_scale=0.75      # 0.25 to 1.0 of native resolution; 1.0 forces native
+texture_quality=high   # keep full-precision textures on GPUs without DXT support
+show_all_servers=1     # list every CoD4x server, not only verified compatible ones
+commandline=+set cg_drawFPS Verbose
 ```
 
-(any value from 0.25 to 1.0). `commandline=+set ...` in the same file passes engine
-startup commands. FPS is logged to `kisakcod.log` and logcat every ten seconds.
+In-game, turning off shadows, depth of field, glow and specular maps in Options →
+Graphics helps slower GPUs most. FPS is logged to `kisakcod.log` and logcat every ten
+seconds, together with how long the GL thread was busy per frame.
 
 ## Logs
 

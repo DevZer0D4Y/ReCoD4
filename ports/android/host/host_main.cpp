@@ -11,6 +11,7 @@
 //       --cmd "+set r_fullscreen 0" [--width 1280 --height 720]
 
 #include "gles_platform.h"
+#include "controller_input.h"
 
 #include <pthread.h>
 #include <unistd.h>
@@ -101,11 +102,20 @@ int main(int argc, char **argv)
     }
     pthread_attr_destroy(&attributes);
 
+    // KISAK_HOST_PAD=1: report a connected gamepad with nothing pressed, as a
+    // handheld with built-in controls does, so controller prompts are drawn.
+    const bool pad = getenv("KISAK_HOST_PAD") && getenv("KISAK_HOST_PAD")[0] == '1';
     const auto start = std::chrono::steady_clock::now();
     double lastReport = 0.0;
     for (;;)
     {
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        std::this_thread::sleep_for(std::chrono::milliseconds(16));
+        if (pad)
+        {
+            kisak::controller::Snapshot sample;
+            sample.connected = true;
+            KisakApple_ControllerSubmit(sample);
+        }
         const double now = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
         for (Shot &shot : shots)
             if (!shot.taken && now >= shot.seconds)

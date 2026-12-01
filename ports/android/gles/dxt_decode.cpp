@@ -107,6 +107,39 @@ void DecodeDxt(DxtKind kind, const uint8_t *data, size_t size, uint32_t width, u
     }
 }
 
+bool Dxt1UsesAlpha(const uint8_t *data, size_t size, uint32_t width, uint32_t height)
+{
+    const size_t blocks = static_cast<size_t>((width + 3) / 4) * ((height + 3) / 4);
+    if (size < blocks * 8)
+        return true; // malformed: keep the lossless format
+    for (size_t i = 0; i < blocks; ++i)
+    {
+        const uint8_t *block = data + i * 8;
+        const uint16_t c0 = static_cast<uint16_t>(block[0] | (block[1] << 8));
+        const uint16_t c1 = static_cast<uint16_t>(block[2] | (block[3] << 8));
+        if (c0 > c1)
+            continue;
+        const uint32_t indices = block[4] | (block[5] << 8) | (block[6] << 16) | (static_cast<uint32_t>(block[7]) << 24);
+        for (int t = 0; t < 16; ++t)
+            if (((indices >> (2 * t)) & 3) == 3)
+                return true;
+    }
+    return false;
+}
+
+void PackRgb565(const std::vector<uint8_t> &rgba, std::vector<uint16_t> &out)
+{
+    const size_t texels = rgba.size() / 4;
+    out.resize(texels);
+    for (size_t i = 0; i < texels; ++i)
+    {
+        const uint8_t *p = &rgba[i * 4];
+        // Round to nearest rather than truncate.
+        const uint32_t r = (p[0] * 31u + 127u) / 255u, g = (p[1] * 63u + 127u) / 255u, b = (p[2] * 31u + 127u) / 255u;
+        out[i] = static_cast<uint16_t>((r << 11) | (g << 5) | b);
+    }
+}
+
 void Expand16Bit(Packed16 kind, const uint8_t *data, size_t size, size_t texels, std::vector<uint8_t> &out)
 {
     out.assign(texels * 4, 0);

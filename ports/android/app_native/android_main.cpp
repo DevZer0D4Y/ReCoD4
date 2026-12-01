@@ -412,6 +412,13 @@ extern "C" JNIEXPORT void JNICALL BRIDGE(nativePublish)(JNIEnv *env, jclass, jbo
     KisakApple_ControllerSubmit(sample);
 }
 
+extern "C" JNIEXPORT void JNICALL BRIDGE(nativeSetEnv)(JNIEnv *env, jclass, jstring name, jstring value)
+{
+    const std::string key = JavaString(env, name);
+    if (!key.empty())
+        setenv(key.c_str(), JavaString(env, value).c_str(), 1);
+}
+
 extern "C" JNIEXPORT void JNICALL BRIDGE(nativeEscape)(JNIEnv *, jclass)
 {
     if (g_started)

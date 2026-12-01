@@ -140,6 +140,14 @@ struct Texture
     bool swapRedBlue = false;  // BGRA bytes into an RGBA render target
     bool float32 = false;      // not filterable without OES_texture_float_linear
     bool noAlpha = false;      // X8 formats: alpha reads as one
+    bool deferredStorage = false; // decoded DXT1: storage format chosen at the first upload
+    bool rgb565 = false;          // decoded DXT1 without transparent texels, stored as RGB565
+    // Mip levels that received data, one bit per level for each cube face. Sampling is
+    // limited to the levels filled so far: GL drivers need not clear new storage.
+    uint32_t uploadedLevels[6] = {};
+    uint32_t readyLevels = 0;     // complete levels from level 0, over all faces
+    int32_t appliedMaxLevel = -1; // GL_TEXTURE_MAX_LEVEL as last set
+    bool uploadsChanged = false;
 };
 
 struct Buffer
@@ -148,6 +156,7 @@ struct Buffer
     // GL thread
     GLuint name = 0;
     bool streaming = false;
+    bool usedByDraw = false; // a draw read the current storage since it was (re)allocated
     // Storage released by DISCARD, oldest first. Each is reused once its fence
     // shows the GPU has finished every draw that read it.
     struct Retired
@@ -856,6 +865,8 @@ private:
         m_uboAlignment = static_cast<uint32_t>(std::max(uboAlignment, 16));
         const char *debug = getenv("KISAK_GL_DEBUG");
         m_debug = debug && debug[0] == '1';
+        const char *quality = getenv("KISAK_TEXTURE_QUALITY");
+        m_highQualityTextures = quality && strcmp(quality, "high") == 0;
 #if !defined(__ANDROID__)
         const char *skip = getenv("KISAK_GL_SKIP_DRAWS");
         m_skipDraws = skip && skip[0] == '1';
@@ -1275,6 +1286,9 @@ void main() { color = texture(source, uv); }
                 internal = GL_RGBA8;
                 format = GL_RGBA;
                 t->decodeDxt = true;
+                // Opaque DXT1 holds 5:6:5 colours; RGB565 halves memory and bandwidth
+                // against RGBA8 on GPUs without S3TC. Chosen once the data is seen.
+                t->deferredStorage = desc.format == Format::DXT1 && desc.kind != TextureKind::Volume && !m_highQualityTextures;
             }
             break;
         case Format::D24S8:
@@ -1326,8 +1340,9 @@ void main() { color = texture(source, uv); }
         m_boundTextures[0][t->target == GL_TEXTURE_CUBE_MAP ? 1 : t->target == GL_TEXTURE_3D ? 2 : 0] = t->name;
         if (t->target == GL_TEXTURE_3D)
             glTexStorage3D(t->target, static_cast<GLsizei>(t->levels), internal, width, height, depth);
-        else
+        else if (!t->deferredStorage)
             glTexStorage2D(t->target, static_cast<GLsizei>(t->levels), internal, width, height);
+        t->appliedMaxLevel = static_cast<int32_t>(t->levels - 1);
         if (!t->depth)
         {
             glTexParameteri(t->target, GL_TEXTURE_SWIZZLE_R, swizzle[0]);
@@ -1344,7 +1359,42 @@ void main() { color = texture(source, uv); }
             glDeleteTextures(1, &t->name);
             t->name = 0;
             m_boundTextures[0][0] = m_boundTextures[0][1] = m_boundTextures[0][2] = ~0u;
+            return;
         }
+        if (rt || t->depth)
+            ClearNewTarget(t);
+    }
+
+    // New render targets start as transparent black (depth 1, stencil 0), as the
+    // zeroed allocations of Metal and Windows drivers do. Mali and Adreno hand out
+    // stale memory, which showed up as coloured blocks wherever the engine read a
+    // target before covering it.
+    void ClearNewTarget(Texture *t)
+    {
+        if (t->target == GL_TEXTURE_3D)
+            return;
+        GLuint fbo = 0;
+        glGenFramebuffers(1, &fbo);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo);
+        m_boundFramebuffer = ~0u;
+        SetEnabled(GL_SCISSOR_TEST, m_scissor, false);
+        SetColorMask(0xF);
+        SetDepthMask(true);
+        SetStencilWriteMask(0xFF);
+        const GLenum attachment = !t->depth ? GL_COLOR_ATTACHMENT0 : t->stencil ? GL_DEPTH_STENCIL_ATTACHMENT : GL_DEPTH_ATTACHMENT;
+        const int faces = t->target == GL_TEXTURE_CUBE_MAP ? 6 : 1;
+        glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+        glClearDepthf(1.0f);
+        glClearStencil(0);
+        for (uint32_t level = 0; level < t->levels; ++level)
+            for (int face = 0; face < faces; ++face)
+            {
+                const GLenum target = faces == 6 ? GL_TEXTURE_CUBE_MAP_POSITIVE_X + face : GL_TEXTURE_2D;
+                glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, attachment, target, t->name, static_cast<GLint>(level));
+                glClear(!t->depth ? GL_COLOR_BUFFER_BIT : t->stencil ? GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT : GL_DEPTH_BUFFER_BIT);
+            }
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+        glDeleteFramebuffers(1, &fbo);
     }
 
     void ExecuteDestroyTexture(Texture *t)
@@ -1399,6 +1449,7 @@ void main() { color = texture(source, uv); }
             BindTexture(0, t->target, t->name);
             glCompressedTexSubImage2D(target, static_cast<GLint>(r.level), 0, 0, width, height, t->internalFormat,
                                       static_cast<GLsizei>(expected), data);
+            NoteUpload(t, r.face, r.level);
             return;
         }
         if (t->decodeDxt)
@@ -1410,10 +1461,31 @@ void main() { color = texture(source, uv); }
             }
             const auto kind = desc.format == Format::DXT1 ? gles::DxtKind::DXT1 : desc.format == Format::DXT3 ? gles::DxtKind::DXT3
                                                                                                               : gles::DxtKind::DXT5;
+            if (t->deferredStorage)
+            {
+                t->rgb565 = !gles::Dxt1UsesAlpha(bits, size, width, height);
+                t->internalFormat = t->rgb565 ? GL_RGB565 : GL_RGBA8;
+                const uint32_t baseWidth = std::max<uint32_t>(desc.width, 1);
+                const uint32_t baseHeight = desc.kind == TextureKind::Cube ? baseWidth : std::max<uint32_t>(desc.height, 1);
+                BindTexture(0, t->target, t->name);
+                ActiveUnit(0);
+                glTexStorage2D(t->target, static_cast<GLsizei>(t->levels), t->internalFormat, baseWidth, baseHeight);
+                t->deferredStorage = false;
+            }
             gles::DecodeDxt(kind, bits, size, width, height, m_convert);
-            data = m_convert.data();
-            format = GL_RGBA;
-            type = GL_UNSIGNED_BYTE;
+            if (t->rgb565)
+            {
+                gles::PackRgb565(m_convert, m_convert565);
+                data = reinterpret_cast<const uint8_t *>(m_convert565.data());
+                format = GL_RGB;
+                type = GL_UNSIGNED_SHORT_5_6_5;
+            }
+            else
+            {
+                data = m_convert.data();
+                format = GL_RGBA;
+                type = GL_UNSIGNED_BYTE;
+            }
         }
         else if (t->expand16)
         {
@@ -1446,6 +1518,45 @@ void main() { color = texture(source, uv); }
             glTexSubImage3D(target, static_cast<GLint>(r.level), 0, 0, 0, width, height, depth, format, type, data);
         else
             glTexSubImage2D(target, static_cast<GLint>(r.level), 0, 0, width, height, format, type, data);
+        NoteUpload(t, r.face, r.level);
+    }
+
+    static void NoteUpload(Texture *t, uint32_t face, uint32_t level)
+    {
+        t->uploadedLevels[std::min<uint32_t>(face, 5)] |= 1u << std::min<uint32_t>(level, 31);
+        t->uploadsChanged = true;
+    }
+
+    // Limits sampling to the mip levels uploaded so far; returns false when none is.
+    bool PrepareSampledLevels(Texture *t, GLuint unit)
+    {
+        if (t->desc.renderTarget)
+            return true; // drawn into by the GPU and cleared at creation
+        if (t->uploadsChanged)
+        {
+            const int faces = t->target == GL_TEXTURE_CUBE_MAP ? 6 : 1;
+            uint32_t ready = t->levels;
+            for (int face = 0; face < faces; ++face)
+            {
+                uint32_t complete = 0;
+                while (complete < t->levels && ((t->uploadedLevels[face] >> complete) & 1))
+                    ++complete;
+                ready = std::min(ready, complete);
+            }
+            t->readyLevels = ready;
+            t->uploadsChanged = false;
+        }
+        if (!t->readyLevels)
+            return false;
+        const int32_t maxLevel = static_cast<int32_t>(t->readyLevels) - 1;
+        if (maxLevel != t->appliedMaxLevel)
+        {
+            BindTexture(unit, t->target, t->name);
+            ActiveUnit(unit);
+            glTexParameteri(t->target, GL_TEXTURE_MAX_LEVEL, maxLevel);
+            t->appliedMaxLevel = maxLevel;
+        }
+        return true;
     }
 
     // ---------------- Buffers ----------------
@@ -1492,6 +1603,13 @@ void main() { color = texture(source, uv); }
     // buffer on every discard; recycling fenced storage avoids that churn.
     void RenameBuffer(Buffer *b)
     {
+        // Rings discard on every wrap, often several times before drawing from the
+        // new contents. Storage no draw has read since it was handed out is safe to
+        // overwrite as is.
+        if (!b->usedByDraw)
+            return;
+        // Keep more copies of small buffers: rings can wrap many times per frame.
+        const size_t poolLimit = std::clamp<size_t>((48u << 20) / std::max<size_t>(b->length, 1), 8, 128);
         GLuint next = 0;
         if (!b->retired.empty() && Signaled(b->retired.front().fence))
         {
@@ -1499,7 +1617,7 @@ void main() { color = texture(source, uv); }
             glDeleteSync(b->retired.front().fence);
             b->retired.erase(b->retired.begin());
         }
-        else if (b->retired.size() >= 8)
+        else if (b->retired.size() >= poolLimit)
         {
             // Discarded faster than the GPU drains: wait for the oldest instead of growing without bound.
             glClientWaitSync(b->retired.front().fence, GL_SYNC_FLUSH_COMMANDS_BIT, 1000000000ull);
@@ -1516,6 +1634,7 @@ void main() { color = texture(source, uv); }
         }
         b->name = next;
         b->streaming = true;
+        b->usedByDraw = false;
     }
 
     void ExecuteUploadBuffer(const BufferUploadRecord &r, const uint8_t *data)
@@ -1977,11 +2096,11 @@ void main() { color = texture(source, uv); }
                 name = texture->name;
                 mipmapped = texture->levels > 1;
             }
-            else if (TextureMatches(texture, type))
+            else if (TextureMatches(texture, type) && PrepareSampledLevels(texture, unit))
             {
                 name = texture->name;
                 nearestOnly = texture->float32 && !m_floatLinear;
-                mipmapped = texture->levels > 1;
+                mipmapped = (texture->desc.renderTarget ? texture->levels : texture->readyLevels) > 1;
             }
             else
                 name = type == kTextureCube ? m_dummyCube : type == kTextureVolume ? m_dummy3D : m_dummy2D;
@@ -2297,6 +2416,14 @@ void main() { color = texture(source, uv); }
 
         const uint32_t count = VertexCount(r.primitive, r.primitiveCount);
         const GLenum mode = PrimitiveMode(r.primitive);
+        if (!r.user)
+        {
+            for (const StreamBinding &stream : state.streams)
+                if (stream.buffer)
+                    stream.buffer->usedByDraw = true;
+            if (r.indexed && state.indices)
+                state.indices->usedByDraw = true;
+        }
         if (m_skipDraws)
         {
             SetupAttributes(vs, state, 0, r.user ? m_currentStreamBuffer : 0, r.userOffset, r.userStride);
@@ -2714,6 +2841,8 @@ void main() { color = texture(source, uv); }
     std::vector<uint8_t> m_uniformStaging;
     std::vector<uint8_t> m_streamStaging;
     std::vector<uint8_t> m_convert;
+    std::vector<uint16_t> m_convert565;
+    bool m_highQualityTextures = false; // KISAK_TEXTURE_QUALITY=high: decoded DXT1 stays RGBA8
 
     std::unordered_map<ProgramKey, Program, ProgramKeyHash> m_programs;
     std::unordered_map<FramebufferKey, GLuint, FramebufferKeyHash> m_framebuffers;

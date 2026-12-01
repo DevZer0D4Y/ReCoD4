@@ -3,7 +3,7 @@
 // Mirrors the AVFoundation design: a platform media player (android.media.MediaPlayer,
 // driven through NativeBridge) decodes the converted video/*.mp4, plays the soundtrack
 // through the system mixer and keeps audio and video in sync, while the frames land in
-// a native AImageReader the engine pulls planar YUV 4:2:0 from. The engine's OpenAL
+// an ImageReader the engine pulls planar YUV 4:2:0 from (works from Android 7.0). The engine's OpenAL
 // mixer never sees movie audio, matching Bink through Miles on PC.
 //
 // The Linux host runner has no media framework: movies report "not found" there and
@@ -12,6 +12,7 @@
 #include "video_player_apple.h"
 #include "android_jni.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -19,13 +20,6 @@
 
 #if defined(__ANDROID__)
 #include <android/log.h>
-#include <android/native_window_jni.h>
-#include <media/NdkImage.h>
-#include <media/NdkImageReader.h>
-#include <media/NdkMediaExtractor.h>
-#include <media/NdkMediaFormat.h>
-#include <fcntl.h>
-#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -43,48 +37,11 @@ jmethodID Method(JNIEnv *env, const char *name, const char *signature)
     kisak::android::CheckException(env, name);
     return method;
 }
-
-bool VideoSize(const char *path, int &width, int &height, double &duration)
-{
-    const int fd = open(path, O_RDONLY | O_CLOEXEC);
-    if (fd < 0)
-        return false;
-    struct stat info{};
-    fstat(fd, &info);
-    AMediaExtractor *extractor = AMediaExtractor_new();
-    bool found = false;
-    if (AMediaExtractor_setDataSourceFd(extractor, fd, 0, info.st_size) == AMEDIA_OK)
-    {
-        const size_t tracks = AMediaExtractor_getTrackCount(extractor);
-        for (size_t i = 0; i < tracks && !found; ++i)
-        {
-            AMediaFormat *format = AMediaExtractor_getTrackFormat(extractor, i);
-            const char *mime = nullptr;
-            int32_t w = 0, h = 0;
-            int64_t durationUs = 0;
-            if (AMediaFormat_getString(format, AMEDIAFORMAT_KEY_MIME, &mime) && mime && strncmp(mime, "video/", 6) == 0
-                && AMediaFormat_getInt32(format, AMEDIAFORMAT_KEY_WIDTH, &w) && AMediaFormat_getInt32(format, AMEDIAFORMAT_KEY_HEIGHT, &h) && w > 0
-                && h > 0)
-            {
-                width = w;
-                height = h;
-                duration = AMediaFormat_getInt64(format, AMEDIAFORMAT_KEY_DURATION, &durationUs) ? durationUs / 1e6 : -1.0;
-                found = true;
-            }
-            AMediaFormat_delete(format);
-        }
-    }
-    AMediaExtractor_delete(extractor);
-    close(fd);
-    return found;
-}
 } // namespace
 
 struct KisakVideoPlayer
 {
-    int id = 0;                 // NativeBridge media player handle
-    AImageReader *reader = nullptr;
-    AImage *image = nullptr;    // current frame, kept until the next one
+    int id = 0;                     // NativeBridge media player handle
     std::vector<uint8_t> chroma[2]; // de-interleaved Cb/Cr for semi-planar output
     double duration = -1.0;
     double openTime = 0.0;
@@ -96,42 +53,24 @@ extern "C" KisakVideoPlayer *KisakVideo_Open(const char *path, float volume)
 {
     if (!path || !*path || access(path, R_OK) != 0)
         return nullptr;
-    int width = 0, height = 0;
-    double duration = -1.0;
-    if (!VideoSize(path, width, height, duration))
-    {
-        __android_log_print(ANDROID_LOG_WARN, "COD4Android", "Video: %s has no readable video track", path);
-        return nullptr;
-    }
     JNIEnv *env = kisak::android::Env();
     if (!env || !kisak::android::Bridge())
         return nullptr;
+    jmethodID open = Method(env, "videoOpen", "(Ljava/lang/String;F)I");
+    if (!open)
+        return nullptr;
+    jstring file = env->NewStringUTF(path);
+    const int id = env->CallStaticIntMethod(kisak::android::Bridge(), open, file, volume);
+    env->DeleteLocalRef(file);
+    if (kisak::android::CheckException(env, "videoOpen") || id <= 0)
+        return nullptr;
     auto *player = new KisakVideoPlayer();
-    player->duration = duration;
-    if (AImageReader_new(width, height, AIMAGE_FORMAT_YUV_420_888, 4, &player->reader) != AMEDIA_OK)
+    player->id = id;
+    if (jmethodID duration = Method(env, "videoDurationMsec", "(I)I"))
     {
-        delete player;
-        return nullptr;
-    }
-    ANativeWindow *window = nullptr;
-    AImageReader_getWindow(player->reader, &window);
-    jobject surface = window ? ANativeWindow_toSurface(env, window) : nullptr;
-    jmethodID open = Method(env, "videoOpen", "(Ljava/lang/String;Landroid/view/Surface;F)I");
-    if (surface && open)
-    {
-        jstring file = env->NewStringUTF(path);
-        player->id = env->CallStaticIntMethod(kisak::android::Bridge(), open, file, surface, volume);
-        env->DeleteLocalRef(file);
-        if (kisak::android::CheckException(env, "videoOpen"))
-            player->id = 0;
-    }
-    if (surface)
-        env->DeleteLocalRef(surface);
-    if (player->id <= 0)
-    {
-        AImageReader_delete(player->reader);
-        delete player;
-        return nullptr;
+        const int msec = env->CallStaticIntMethod(kisak::android::Bridge(), duration, id);
+        if (!kisak::android::CheckException(env, "videoDurationMsec") && msec > 0)
+            player->duration = msec / 1000.0;
     }
     player->openTime = player->lastFrameTime = Now();
     return player;
@@ -147,47 +86,59 @@ extern "C" void KisakVideo_Close(KisakVideoPlayer *player)
             env->CallStaticVoidMethod(kisak::android::Bridge(), close, player->id);
             kisak::android::CheckException(env, "videoClose");
         }
-    if (player->image)
-        AImage_delete(player->image);
-    AImageReader_delete(player->reader);
     delete player;
 }
 
+// The planes point into the Java Image, which stays open until the next call
+// (or Close) - the same lifetime contract as the iOS player's pixel buffer.
 extern "C" int KisakVideo_NextFrame(KisakVideoPlayer *player, KisakVideoFrame *frame)
 {
     if (!player || !frame)
         return 0;
-    AImage *image = nullptr;
-    if (AImageReader_acquireLatestImage(player->reader, &image) != AMEDIA_OK || !image)
+    JNIEnv *env = kisak::android::Env();
+    jmethodID latest = env ? Method(env, "videoLatestFrame", "(I[I)[Ljava/nio/ByteBuffer;") : nullptr;
+    if (!latest)
         return 0;
-    if (player->image)
-        AImage_delete(player->image);
-    player->image = image;
+    jintArray infoArray = env->NewIntArray(12);
+    auto buffers = static_cast<jobjectArray>(env->CallStaticObjectMethod(kisak::android::Bridge(), latest, player->id, infoArray));
+    if (kisak::android::CheckException(env, "videoLatestFrame") || !buffers)
+    {
+        env->DeleteLocalRef(infoArray);
+        return 0;
+    }
+    jint info[12] = {};
+    env->GetIntArrayRegion(infoArray, 0, 12, info);
+    env->DeleteLocalRef(infoArray);
+    const uint8_t *base[3] = {};
+    for (int plane = 0; plane < 3; ++plane)
+    {
+        jobject buffer = env->GetObjectArrayElement(buffers, plane);
+        base[plane] = buffer ? static_cast<const uint8_t *>(env->GetDirectBufferAddress(buffer)) : nullptr;
+        if (buffer)
+            env->DeleteLocalRef(buffer);
+    }
+    env->DeleteLocalRef(buffers);
+    if (!base[0] || !base[1] || !base[2])
+        return 0;
     player->started = true;
     player->lastFrameTime = Now();
 
-    AImageCropRect crop{};
-    int32_t width = 0, height = 0;
-    AImage_getWidth(image, &width);
-    AImage_getHeight(image, &height);
-    if (AImage_getCropRect(image, &crop) != AMEDIA_OK || crop.right <= crop.left || crop.bottom <= crop.top)
-        crop = {0, 0, width, height};
-    const int lumaWidth = crop.right - crop.left, lumaHeight = crop.bottom - crop.top;
+    int cropLeft = info[8], cropTop = info[9], lumaWidth = info[10], lumaHeight = info[11];
+    if (lumaWidth <= 0 || lumaHeight <= 0)
+    {
+        cropLeft = cropTop = 0;
+        lumaWidth = info[0];
+        lumaHeight = info[1];
+    }
     const int chromaWidth = (lumaWidth + 1) / 2, chromaHeight = (lumaHeight + 1) / 2;
-
     for (int plane = 0; plane < 3; ++plane)
     {
-        uint8_t *data = nullptr;
-        int length = 0, rowStride = 0, pixelStride = 1;
-        if (AImage_getPlaneData(image, plane, &data, &length) != AMEDIA_OK || !data)
-            return 0;
-        AImage_getPlaneRowStride(image, plane, &rowStride);
-        AImage_getPlanePixelStride(image, plane, &pixelStride);
-        const int cropX = plane == 0 ? crop.left : crop.left / 2;
-        const int cropY = plane == 0 ? crop.top : crop.top / 2;
+        const int rowStride = info[2 + plane * 2], pixelStride = std::max<int>(info[3 + plane * 2], 1);
+        const int cropX = plane == 0 ? cropLeft : cropLeft / 2;
+        const int cropY = plane == 0 ? cropTop : cropTop / 2;
         const int planeWidth = plane == 0 ? lumaWidth : chromaWidth;
         const int planeHeight = plane == 0 ? lumaHeight : chromaHeight;
-        const uint8_t *origin = data + static_cast<size_t>(cropY) * rowStride + static_cast<size_t>(cropX) * pixelStride;
+        const uint8_t *origin = base[plane] + static_cast<size_t>(cropY) * rowStride + static_cast<size_t>(cropX) * pixelStride;
         if (pixelStride == 1)
         {
             frame->planes[plane] = origin;
@@ -196,7 +147,7 @@ extern "C" int KisakVideo_NextFrame(KisakVideoPlayer *player, KisakVideoFrame *f
         else
         {
             // Semi-planar decoder output (NV12/NV21): gather every other byte.
-            std::vector<uint8_t> &packed = player->chroma[plane - 1 >= 0 ? plane - 1 : 0];
+            std::vector<uint8_t> &packed = player->chroma[plane == 2 ? 1 : 0];
             packed.resize(static_cast<size_t>(planeWidth) * planeHeight);
             for (int y = 0; y < planeHeight; ++y)
             {

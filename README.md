@@ -8,7 +8,7 @@ COD4iOS includes single-player and CoD4x multiplayer in one app, with touch cont
 
 **You need your own copy of the original PC game, Call of Duty 4: Modern Warfare (2007).** Modern Warfare Remastered files will not work. The source and IPA do not include the retail game data.
 
-**Android:** the same game for Android 8.0+ on 64-bit ARM (COD4Android) lives in [`ports/android`](ports/android/README.md), with install, game-file and build instructions there. It shares the engine and iOS port code and replaces only the Apple-specific parts (OpenGL ES instead of Metal, a Java/JNI app shell instead of UIKit).
+**Android:** the same game for Android 7.0+ on 64-bit ARM (COD4Android) lives in [`ports/android`](ports/android/README.md), with install, game-file and build instructions there. It shares the engine and iOS port code and replaces only the Apple-specific parts (OpenGL ES instead of Metal, a Java/JNI app shell instead of UIKit).
 
 If you want to support me and remain up-to-date about this and other projects, you can in different ways:
 

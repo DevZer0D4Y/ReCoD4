@@ -71,8 +71,13 @@ public final class EngineActivity extends Activity implements SurfaceHolder.Call
     private int surfaceWidth, surfaceHeight;
     private boolean patchReady, preparingPatch, importing;
     private boolean resumed;
-    private float renderScale = 1.0f;
+    private float renderScale = -1.0f; // <0: chosen from the device profile
     private String commandLine = "";
+    private boolean showAllServers;
+    private String textureQuality = "";
+    private DeviceProfile profile;
+    private boolean fixedSizeRequested;
+    private int renderWidth, renderHeight;
     private int cutoutLeft, cutoutTop, cutoutRight, cutoutBottom;
 
     // Gamepad
@@ -189,8 +194,11 @@ public final class EngineActivity extends Activity implements SurfaceHolder.Call
 
     private void readSettings() {
         // Optional android_settings.txt next to the game files:
-        //   render_scale=0.75   (render below native resolution for more speed)
-        //   commandline=+set ...   (engine startup commands, a development aid)
+        //   render_scale=0.75     render below native resolution for more speed (0.25-1.0;
+        //                         default: native, or 720p on older and budget GPUs)
+        //   texture_quality=high  keep full-precision textures on GPUs without DXT support
+        //   show_all_servers=1    list every CoD4x server, not only verified compatible ones
+        //   commandline=+set ...  engine startup commands
         File file = new File(dataDir, "android_settings.txt");
         if (!file.isFile())
             return;
@@ -209,6 +217,10 @@ public final class EngineActivity extends Activity implements SurfaceHolder.Call
                     }
                 } else if (key.equals("commandline")) {
                     commandLine = value;
+                } else if (key.equals("show_all_servers")) {
+                    showAllServers = value.equals("1") || value.equalsIgnoreCase("true");
+                } else if (key.equals("texture_quality")) {
+                    textureQuality = value.toLowerCase(Locale.ROOT);
                 }
             }
         } catch (Exception ignored) {
@@ -260,6 +272,9 @@ public final class EngineActivity extends Activity implements SurfaceHolder.Call
     private boolean loadEngine() {
         if (libraryLoaded)
             return true;
+        profile = DeviceProfile.probe(this);
+        System.err.println("COD4Android: GPU \"" + profile.renderer + "\" (" + (profile.fastGpu ? "native resolution" : "720p default")
+                + ", DXT " + (profile.s3tc ? "hardware" : "decoded") + "), " + profile.totalMemoryBytes / (1024 * 1024) + " MB RAM");
         String mode = GameData.engineMode(dataDir);
         String[] order = "sp".equals(mode) ? new String[] {"sp", "mp"} : new String[] {"mp", "sp"};
         for (String candidate : order) {
@@ -281,18 +296,50 @@ public final class EngineActivity extends Activity implements SurfaceHolder.Call
         return true;
     }
 
+    private void chooseRenderSize() {
+        float scale = renderScale;
+        if (scale <= 0) {
+            int shortSide = Math.min(surfaceWidth, surfaceHeight);
+            int cap = profile != null ? profile.defaultRenderShortSide() : Integer.MAX_VALUE;
+            scale = shortSide > cap ? (float) cap / shortSide : 1.0f;
+        }
+        renderWidth = Math.max(2, Math.round(surfaceWidth * scale) & ~1);
+        renderHeight = Math.max(2, Math.round(surfaceHeight * scale) & ~1);
+    }
+
+    private String engineCommandLine() {
+        StringBuilder line = new StringBuilder();
+        if (profile != null && profile.lowMemory() && !profile.s3tc) {
+            // Under ~4.5 GB, decoded textures do not fit comfortably at full detail.
+            line.append("+set r_picmip_manual 1 +set r_picmip 1 +set r_picmip_bump 1 +set r_picmip_spec 1 ");
+        }
+        if (showAllServers)
+            line.append("+set cl_hideSteamServers 0 ");
+        line.append(commandLine); // the player's own settings win
+        return line.toString().trim();
+    }
+
     private void startIfReady() {
         if (engineStarted || !libraryLoaded || !patchReady || !surfaceReady || surfaceWidth <= 0 || surfaceHeight <= 0)
             return;
+        chooseRenderSize();
+        SurfaceHolder holder = surfaceView.getHolder();
+        if ((renderWidth != surfaceWidth || renderHeight != surfaceHeight) && !fixedSizeRequested) {
+            // Render below native resolution: shrink the window buffers too, so the
+            // display hardware scales the image up instead of a full-screen GL pass.
+            fixedSizeRequested = true;
+            holder.setFixedSize(renderWidth, renderHeight);
+            return; // continues in surfaceChanged with the new buffer size
+        }
         engineStarted = true;
-        int renderWidth = Math.max(2, Math.round(surfaceWidth * renderScale) & ~1);
-        int renderHeight = Math.max(2, Math.round(surfaceHeight * renderScale) & ~1);
+        if (textureQuality.equals("high"))
+            NativeBridge.nativeSetEnv("KISAK_TEXTURE_QUALITY", "high");
         float scale = (float) renderWidth / surfaceWidth;
         // Symmetric margins protect the HUD in both landscape orientations (as on iOS).
         float safeHorizontal = Math.max(cutoutLeft, cutoutRight) * scale;
         float safeVertical = Math.max(cutoutTop, cutoutBottom) * scale;
         Surface surface = surfaceView.getHolder().getSurface();
-        NativeBridge.nativeStart(dataDir.getAbsolutePath(), getCacheDir().getAbsolutePath(), commandLine, surface,
+        NativeBridge.nativeStart(dataDir.getAbsolutePath(), getCacheDir().getAbsolutePath(), engineCommandLine(), surface,
                 renderWidth, renderHeight, safeHorizontal, safeVertical);
         NativeBridge.nativeSetActive(resumed);
         statusPanel.setVisibility(View.GONE);
@@ -313,8 +360,11 @@ public final class EngineActivity extends Activity implements SurfaceHolder.Call
     public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
         surfaceReady = true;
         if (!engineStarted) {
-            surfaceWidth = width;
-            surfaceHeight = height;
+            if (!fixedSizeRequested) {
+                // Native size of the view; render size is derived from it.
+                surfaceWidth = width;
+                surfaceHeight = height;
+            }
             startIfReady();
         } else {
             NativeBridge.nativeSetSurface(holder.getSurface());

@@ -28,16 +28,16 @@ final class GameData {
                 && new File(root, "zone").isDirectory();
     }
 
-    /** Engine selected for the next launch: "sp" or "mp" (fresh installs start in multiplayer). */
+    /** Engine selected for the next launch: "sp" or "mp" (fresh installs start in singleplayer). */
     static String engineMode(File root) {
         File file = new File(root, "engine_mode.txt");
         try (InputStream in = new java.io.FileInputStream(file)) {
             byte[] text = new byte[2];
-            if (in.read(text) == 2 && text[0] == 's' && text[1] == 'p')
-                return "sp";
+            if (in.read(text) == 2 && text[0] == 'm' && text[1] == 'p')
+                return "mp";
         } catch (IOException ignored) {
         }
-        return "mp";
+        return "sp";
     }
 
     static void setEngineMode(File root, String mode) {
@@ -116,10 +116,23 @@ final class GameData {
             Entry zone = find(top, "zone");
             if (localization == null || main == null || zone == null || !main.isDirectory() || !zone.isDirectory())
                 return "That folder does not contain localization.txt, main and zone from a Call of Duty 4 PC installation.";
-            long total = localization.size + totalSize(resolver, tree, main) + totalSize(resolver, tree, zone);
+            // From a COD4iOS Documents folder: the multiplayer server list (servers this
+            // player joined) and, when this device has none yet, the profiles and saves.
+            Entry servers = find(top, "cod4x_servers.txt");
+            Entry players = find(top, "players");
+            if (players != null && (!players.isDirectory() || new File(root, "players").exists()))
+                players = null;
+            long total = localization.size + totalSize(resolver, tree, main) + totalSize(resolver, tree, zone)
+                    + (servers != null ? servers.size : 0) + (players != null ? totalSize(resolver, tree, players) : 0);
             long[] copied = {0};
             copy(resolver, tree, main, new File(root, "main"), copied, total, progress);
             copy(resolver, tree, zone, new File(root, "zone"), copied, total, progress);
+            if (servers != null && !servers.isDirectory()) {
+                new File(root, "cod4x_servers.txt").delete();
+                copy(resolver, tree, servers, new File(root, "cod4x_servers.txt"), copied, total, progress);
+            }
+            if (players != null)
+                copy(resolver, tree, players, new File(root, "players"), copied, total, progress);
             // Last, so an interrupted import is not mistaken for a complete one.
             copy(resolver, tree, localization, new File(root, "localization.txt"), copied, total, progress);
             return null;

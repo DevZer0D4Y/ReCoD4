@@ -21,6 +21,8 @@ final class NativeBridge {
     static native void nativeSetActive(boolean active);
     static native float nativeFps();
     static native void nativeEscape();
+    /** Sets an environment variable for the native side before nativeStart. */
+    static native void nativeSetEnv(String name, String value);
 
     // ----- menu cursor and text input -----
     static native void nativeTouch(int phase, float x, float y, float viewWidth, float viewHeight);
@@ -53,7 +55,9 @@ final class NativeBridge {
     static void downloadCancel(int id) { Downloads.cancel(id); }
     static long[] downloadProgress(int id) { return Downloads.progress(id); }
 
-    static int videoOpen(String path, Surface surface, float volume) { return Videos.open(path, surface, volume); }
+    static int videoOpen(String path, float volume) { return Videos.open(path, volume); }
+    static java.nio.ByteBuffer[] videoLatestFrame(int id, int[] info) { return Videos.latestFrame(id, info); }
+    static int videoDurationMsec(int id) { return Videos.durationMsec(id); }
     static void videoClose(int id) { Videos.close(id); }
     static int videoState(int id) { return Videos.state(id); }
     static int videoPositionMsec(int id) { return Videos.positionMsec(id); }
