@@ -1,8 +1,8 @@
-# Only the iOS version is ready for now!!
+# Only the iOS and Android versions are ready for now!!
 
 [![Listed on PlayPorted](https://playported.com/badge.svg)](https://playported.com/ports/2093-call-of-duty-4-modern-warfare/)
 
-Call of Duty 4: Modern Warfare on iPhone and iPad, based on [KisakCOD](https://github.com/SwagSoftware/KisakCOD).
+Call of Duty 4: Modern Warfare on iPhone, iPad, Android and Nintendo Switch based on [KisakCOD](https://github.com/SwagSoftware/KisakCOD).
 
 COD4iOS includes single-player and CoD4x multiplayer in one app, with touch controls and Xbox-style controller support. This source release is **1.0.3, build 4**. The port is still in development, so expect bugs and differences between devices and servers.
 
