@@ -19,7 +19,7 @@ Discord: https://discord.gg/uFChheZEWX
 YouTube: https://www.youtube.com/@develop_erZ
 
 
-__# iOS TUTORIAL__
+# _iOS TUTORIAL_
 ## What you need
 
 - An iPhone or iPad running iOS/iPadOS 17 or later.
