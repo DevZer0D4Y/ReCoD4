@@ -133,7 +133,8 @@ void __cdecl PMem_EndAllocInPrim(PhysicalMemoryPrim *prim, const char *name)
     prim->allocName = 0;
     if (!prim->allocListCount)
         MyAssertHandler(".\\universal\\physicalmemory.cpp", 368, 0, "%s", "prim->allocListCount > 0");
-    v2 = prim->pos - *(&prim->pos + 2 * prim->allocListCount);
+    // The decompiled form, *(&prim->pos + 2 * count), assumed 8-byte entries (32-bit pointers).
+    v2 = prim->pos - prim->allocList[prim->allocListCount - 1].pos;
     //track_physical_alloc((HIunsigned int(v2) ^ v2) - HIunsigned int(v2), name, 10);
 }
 
@@ -190,7 +191,9 @@ void __cdecl PMem_FreeIndex(PhysicalMemoryPrim *prim, uint32_t allocIndex)
                 MyAssertHandler(".\\universal\\physicalmemory.cpp", 424, 0, "%s", "prim->allocListCount");
             if (!--prim->allocListCount)
                 break;
-            allocEntry = (PhysicalMemoryAllocation *)(&prim->allocListCount + 2 * prim->allocListCount);
+            // The new top entry. The decompiled pointer arithmetic assumed 8-byte entries and read
+            // half of a name pointer as the position on 64-bit targets, corrupting the pool.
+            allocEntry = &prim->allocList[prim->allocListCount - 1];
         } while (!allocEntry->name);
     }
     else

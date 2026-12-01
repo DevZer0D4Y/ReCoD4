@@ -458,6 +458,23 @@ public final class EngineActivity extends Activity implements SurfaceHolder.Call
                 return true;
             }
         }
+        // Hardware keyboards type into the game's text fields, as on iOS.
+        if (engineStarted && !isGamepad(device) && event.getAction() == KeyEvent.ACTION_DOWN && NativeBridge.nativeTextInputActive()) {
+            int keyCode = event.getKeyCode();
+            if (keyCode == KeyEvent.KEYCODE_DEL) {
+                NativeBridge.nativeTextBackspace();
+                return true;
+            }
+            if (keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER) {
+                NativeBridge.nativeTextReturn();
+                return true;
+            }
+            int unicode = event.getUnicodeChar(event.getMetaState());
+            if (unicode >= 32 && unicode < 127) {
+                NativeBridge.nativeTextInput(String.valueOf((char) unicode));
+                return true;
+            }
+        }
         if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
             // The back button/gesture opens and closes the game's pause menu.
             if (event.getAction() == KeyEvent.ACTION_UP && engineStarted)
