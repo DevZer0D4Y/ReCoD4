@@ -1,8 +1,8 @@
-# iOS and Android versions are available!
+# Only the iOS and Android versions are ready for now!!
 
 [![Listed on PlayPorted](https://playported.com/badge.svg)](https://playported.com/ports/2093-call-of-duty-4-modern-warfare/)
 
-Call of Duty 4: Modern Warfare on iPhone, iPad and Android, based on [KisakCOD](https://github.com/SwagSoftware/KisakCOD).
+Call of Duty 4: Modern Warfare on iPhone, iPad, Android and Nintendo Switch based on [KisakCOD](https://github.com/SwagSoftware/KisakCOD).
 
 COD4iOS includes single-player and CoD4x multiplayer in one app, with touch controls and Xbox-style controller support. This source release is **1.0.3, build 4**. The port is still in development, so expect bugs and differences between devices and servers.
 
@@ -147,7 +147,7 @@ COD4Android is the Android version of COD4iOS: the same engine, single player an
 
 ### 1. Install the APK
 
-1. Download `COD4Android-*.apk` from the [Releases](../../releases) page, on the device or on a computer.
+1. Download `COD4Android-*.apk` from the [Releases](https://github.com/DevZer0D4Y/ReCoD4/releases) page, on the device or on a computer.
 2. Open it on the device. When Android asks, allow your browser or file manager to install unknown apps, then tap **Install**.
 3. Open **COD4Android**. It reports that the game files are missing, which is expected.
 
@@ -209,7 +209,7 @@ Install a newer APK over the current one; your game files, profiles and saves st
 - **"App not installed":** the device runs 32-bit Android, which is not supported, or an older COD4Android signed differently is installed (uninstall it after backing up `players/`).
 - **Crashes or glitches:** the console log is `kisakcod.log` in the game folder (the previous run is `kisakcod.previous.log`). Include it, the device model and the Android version when reporting a bug.
 
-Building the APK from source, and how the Android port is put together, are described in [ports/android/README.md](ports/android/README.md).
+Building the APK from source, and how the Android port is put together, are described in [ports/android/README.md](https://github.com/DevZer0D4Y/ReCoD4/blob/android/ports/android/README.md) on the `android` branch.
 
 ## Build from source
 
