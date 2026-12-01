@@ -8,6 +8,8 @@ COD4iOS includes single-player and CoD4x multiplayer in one app, with touch cont
 
 **You need your own copy of the original PC game, Call of Duty 4: Modern Warfare (2007).** Modern Warfare Remastered files will not work. The source and IPA do not include the retail game data.
 
+**Android:** COD4Android is the same game for Android phones and handhelds. See the [Android tutorial](#android-tutorial) below.
+
 If you want to support me and remain up-to-date about this and other projects, you can in different ways:
 
 Ko-Fi: https://ko-fi.com/dev_zer0
@@ -132,6 +134,82 @@ Connecting a supported controller hides the touch overlay; disconnecting it brin
 | Back / Select / Share | Toggle scoreboard: press to open, press again to close |
 
 Touch and controller aiming use aim assist and reduced sensitivity while aiming down sights. The engine frame limit is uncapped; actual FPS still depends on the device, display refresh rate and workload.
+
+## Android tutorial
+
+COD4Android is the Android version of COD4iOS: the same engine, single player and CoD4x multiplayer, touch controls and controller support. It also runs on retro handhelds with built-in controls (they are used like a connected controller).
+
+### What you need
+
+- An Android phone, tablet or handheld with Android 7.0 or later, a **64-bit** ARM processor and OpenGL ES 3.0. Most devices from 2017 onwards qualify; a device-info app shows `arm64-v8a` under supported ABIs.
+- Your PC game's `main` folder, `zone` folder and `localization.txt` file (about 7 GB for a full installation), and that much free space on the device.
+- Internet access for multiplayer and the first CoD4x patch download.
+
+### 1. Install the APK
+
+1. Download `COD4Android-*.apk` from the [Releases](https://github.com/DevZer0D4Y/ReCoD4/releases) page, on the device or on a computer.
+2. Open it on the device. When Android asks, allow your browser or file manager to install unknown apps, then tap **Install**.
+3. Open **COD4Android**. It reports that the game files are missing, which is expected.
+
+With a computer and USB debugging enabled, `adb install COD4Android-*.apk` works as well.
+
+### 2. Copy the game files
+
+The app reads the game from its own folder, `Android/data/com.devz.cod4android/files/`. Put the three items directly in it, keeping their names and folders, without extracting any `.iwd` or `.ff` file:
+
+```text
+Android/data/com.devz.cod4android/files/
+├── localization.txt
+├── main/          # every .iwd archive, the localized archives and video/
+└── zone/
+    └── english/   # your language folder, e.g. italian/
+```
+
+Choose one way:
+
+- **On the device (easiest):** copy `localization.txt`, `main` and `zone` into any ordinary folder, for example `Download/COD4` (from a computer, an SD card or a USB drive). In COD4Android tap **Import game folder…** and pick that folder. The import shows its progress and resumes if interrupted. Afterwards you can delete the copy in `Download`.
+- **From a computer over USB:** open COD4Android once so its folder exists, connect the device in *File transfer* mode and copy the three items into `Android/data/com.devz.cod4android/files/`. On Android 11 and later, file-manager apps on the device usually cannot open `Android/data`, so use a computer or the import.
+
+**Coming from COD4iOS?** Import a copy of the whole COD4iOS folder (with `main`, `zone` and `localization.txt` in it). Your multiplayer server lists come along (`cod4x_servers.txt`, the servers you joined, and `servercache.dat`, the browser's cached Internet servers and Favourites), and your `players` profiles and saves too, as long as this device has none yet. If you already imported the game, you can instead copy just `cod4x_servers.txt` and `servercache.dat` from the iPhone's COD4iOS folder into `Android/data/com.devz.cod4android/files/`.
+
+### 3. Cutscenes (optional)
+
+Cutscenes need the same converted `.mp4` files as on iOS. Run the conversion from [Enable the cutscenes](#enable-the-cutscenes) on a computer and copy the updated `main/video/` folder to the device. Without them, movies are skipped.
+
+### 4. Playing
+
+- COD4Android starts in **single player**. **Multiplayer** in the main menu switches engines; the app asks to restart and comes back in multiplayer (and the same way back).
+- On the first multiplayer start the app downloads and checks the public CoD4x patch, as on iOS.
+- The server browser lists compatible CoD4x servers exactly like COD4iOS: verified public servers plus the servers you have joined recently. Modded and non-pure servers are shown too (most CoD4x servers run a mod). If the CoD4x master cannot be reached from your network, the verified servers are listed anyway. To see the same list as your iPhone, bring over its server files as described above. To list every server the master reports, add `show_all_servers=1` to `android_settings.txt` (below); servers that require Steam will refuse to connect.
+- **Touch controls** appear when no controller is connected and use the iOS layout. **Controllers** and handheld buttons use the bindings in [Controls](#controls).
+- **Back** (button or gesture) opens and closes the pause menu. A **two-finger tap** in menus shows or hides the keyboard, which also appears by itself for game text fields. Hardware keyboards type into text fields too.
+
+### 5. Performance and settings
+
+The frame rate is uncapped and the app asks for the display's fastest refresh rate. The FPS counter is in the top-right corner; set `cg_drawFPS` to `Off` with the `commandline` setting below to hide it.
+
+The app tunes itself at start: older and budget GPUs render at 720p (the screen scales it up, and 720p screens are unaffected), GPUs without DXT texture support use lighter textures, and devices with less than about 4.5 GB of RAM load lower texture detail. For more speed, turn off shadows, depth of field, glow and specular maps in **Options → Graphics**.
+
+You can override this by creating `android_settings.txt` in the game folder, one setting per line:
+
+```text
+render_scale=0.75      # 0.25 to 1.0 of the screen resolution; 1.0 forces full resolution
+texture_quality=high   # full-quality textures on GPUs without DXT support
+show_all_servers=1     # list every CoD4x server
+commandline=+set cg_drawFPS Off
+```
+
+### 6. Updating and backups
+
+Install a newer APK over the current one; your game files, profiles and saves stay. Uninstalling the app **deletes** its folder, including the game files and saves, so back up `players/` first.
+
+### If something goes wrong on Android
+
+- **"Game files not found":** check that `localization.txt`, `main` and `zone` are directly in the app folder, not inside another folder.
+- **"App not installed":** the device runs 32-bit Android, which is not supported, or an older COD4Android signed differently is installed (uninstall it after backing up `players/`).
+- **Crashes or glitches:** the console log is `kisakcod.log` in the game folder (the previous run is `kisakcod.previous.log`). Include it, the device model and the Android version when reporting a bug.
+
+Building the APK from source, and how the Android port is put together, are described in [ports/android/README.md](https://github.com/DevZer0D4Y/ReCoD4/blob/android/ports/android/README.md) on the `android` branch.
 
 ## Build from source
 
