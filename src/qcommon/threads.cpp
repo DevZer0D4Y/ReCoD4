@@ -5,6 +5,7 @@
 #include <Windows.h>
 #else
 #include <pthread.h>
+#include <sched.h>
 #endif
 
 #include <universal/assertive.h>
@@ -141,8 +142,10 @@ uint32_t __cdecl Sys_GetCurrentThreadId()
 {
 #ifdef _WIN32
     return GetCurrentThreadId();
-#else
+#elif defined(__APPLE__)
     return pthread_mach_thread_np(pthread_self());
+#else
+    return static_cast<uint32_t>(gettid());
 #endif
 }
 
@@ -206,6 +209,10 @@ static void *threadStartEvent[THREAD_CONTEXT_COUNT];
 static void *Sys_AppleThreadMain(void *parameter)
 {
     const auto threadContext = static_cast<ThreadContext_t>(reinterpret_cast<intptr_t>(parameter));
+#if !defined(__APPLE__) && !defined(__ANDROID__)
+    // glibc cannot read another thread's kernel id; publish our own for Sys_CreateThread.
+    __atomic_store_n(&threadId[threadContext], Sys_GetCurrentThreadId(), __ATOMIC_RELEASE);
+#endif
     // Windows creates these threads suspended; Sys_ResumeThread releases them.
     Sys_WaitForSingleObject(&threadStartEvent[threadContext]);
     Sys_ThreadMain(threadContext);
@@ -228,7 +235,14 @@ void __cdecl Sys_CreateThread(void(__cdecl* function)(uint32_t), ThreadContext_t
     {
         pthread_detach(thread);
         threadHandle[threadContext] = reinterpret_cast<HANDLE>(thread);
+#if defined(__APPLE__)
         threadId[threadContext] = pthread_mach_thread_np(thread);
+#elif defined(__ANDROID__)
+        threadId[threadContext] = static_cast<DWORD>(pthread_gettid_np(thread));
+#else
+        while (!__atomic_load_n(&threadId[threadContext], __ATOMIC_ACQUIRE))
+            sched_yield();
+#endif
     }
     pthread_attr_destroy(&attributes);
 }
@@ -271,7 +285,17 @@ void __cdecl SetThreadName(uint32_t threadId, const char* threadName)
 {
     // A pthread can only name itself.
     if (threadId == 0xFFFFFFFF || threadId == Sys_GetCurrentThreadId())
+    {
+#if defined(__APPLE__)
         pthread_setname_np(threadName);
+#else
+        // Linux limits thread names to 15 characters plus the terminator.
+        char name[16];
+        strncpy(name, threadName, sizeof(name) - 1);
+        name[sizeof(name) - 1] = 0;
+        pthread_setname_np(pthread_self(), name);
+#endif
+    }
 }
 #endif
 

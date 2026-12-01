@@ -14,7 +14,7 @@
 
 #ifdef WIN32
 #include <win32/win_steam.h>
-#elif defined(__APPLE__)
+#elif defined(__APPLE__) || defined(KISAK_POSIX_PORT)
 #include "../../ports/ios/compat/steam_apple.h"
 #else
 #error Steam Auth for Arch
@@ -395,7 +395,7 @@ void __cdecl CL_Connect_f()
 // This is called by the Client to see if the Auth is even valid before sending to the Server.
 bool __cdecl CL_CDKeyValidate(netadr_t addr)
 {
-#if defined(WIN32) || defined(__APPLE__)
+#if defined(WIN32) || defined(__APPLE__) || defined(KISAK_POSIX_PORT)
     return Steam_UpdateClientAuthTicket(addr);
 #else
 #error Steam Auth for Arch
@@ -430,7 +430,7 @@ bool __cdecl CL_CDKeyValidate(netadr_t addr)
 
 void __cdecl CL_GlobalServers_f()
 {
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
     CL_CoD4xRefreshServers();
     return;
 #endif

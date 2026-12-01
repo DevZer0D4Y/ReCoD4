@@ -2031,7 +2031,7 @@ void __cdecl Con_DrawMessageLineOnHUD(
         }
         else if ((line->flags & 0x20) != 0)
         {
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
             // Leave room above the home indicator and the bottom HUD.
             yAdj -= 24.0f * scrPlace->scaleVirtualToReal[1];
 #endif

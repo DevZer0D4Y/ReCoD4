@@ -2375,7 +2375,7 @@ evalarrayref:
             INC_TOP();
             const unsigned short levelFieldName = Scr_ReadUnsignedShort(&fs.pos);
             *fs.top = Scr_EvalVariable(FindVariable(objectId, levelFieldName));
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
             static int levelFieldReports = 0;
             if (fs.top->type == VAR_UNDEFINED && levelFieldReports < 12)
             {
@@ -4204,7 +4204,7 @@ void IncInParam()
     // after scrVmPub, that address equals maxstack (&stack[2047]) without the main stack being full.
     if (scrVmPub.top == scrVmPub.maxstack && scrVmPub.top != scrVmGlob.eval_stack - 1)
     {
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
         fprintf(stderr, "script stack overflow: function_count=%d inparamcount=%u outparamcount=%u top=%td\n",
                 scrVmPub.function_count, scrVmPub.inparamcount, scrVmPub.outparamcount, scrVmPub.top - scrVmPub.stack);
 #endif

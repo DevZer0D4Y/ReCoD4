@@ -1,11 +1,17 @@
 #pragma once
 
-// Force-included into every engine translation unit on Apple targets.
+// Force-included into every engine translation unit on Apple, Android and
+// Linux targets (the Android port and its Linux host runner share it).
 // Supplies the handful of MSVC CRT and Win32 names the decompiled engine uses
 // without platform guards. Anything with real behaviour (threads, files,
 // windows, input) is implemented in ports/ios/platform, not faked here.
 
-#if defined(__APPLE__)
+#if defined(__APPLE__) || defined(__ANDROID__) || defined(__linux__)
+
+#if !defined(__APPLE__) && !defined(KISAK_POSIX_PORT)
+// Selects the native 64-bit port paths the engine guards with __APPLE__.
+#define KISAK_POSIX_PORT 1
+#endif
 
 #include <stdint.h>
 #include <stdio.h>
@@ -42,7 +48,11 @@ typedef struct _OSVERSIONINFOA {
     CHAR szCSDVersion[128];
 } OSVERSIONINFOA, OSVERSIONINFO;
 
-#define _iobuf __sFILE
+#if defined(__APPLE__) || defined(__ANDROID__)
+#define _iobuf __sFILE // FILE in the Apple and bionic C libraries
+#else
+#define _iobuf _IO_FILE // glibc
+#endif
 #define _isnan(x) isnan(x)
 #define _finite(x) isfinite(x)
 #define _vsnprintf vsnprintf
@@ -50,7 +60,8 @@ typedef struct _OSVERSIONINFOA {
 #define _stricmp strcasecmp
 #define _strnicmp strncasecmp
 #define _strdup strdup
-typedef int64_t __time64_t;
+// MSVC spells it __int64 (long long); int64_t is long on Linux and Android arm64.
+typedef long long __time64_t;
 typedef POINT tagPOINT;
 typedef RECT tagRECT;
 typedef LARGE_INTEGER _LARGE_INTEGER;
@@ -196,4 +207,4 @@ inline BOOL QueryPerformanceCounter(LARGE_INTEGER *count)
 #include "kisak_win32_file_api.h"
 #endif
 
-#endif // __APPLE__
+#endif // __APPLE__ || __ANDROID__ || __linux__

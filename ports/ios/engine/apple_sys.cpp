@@ -1,4 +1,6 @@
+#if defined(__APPLE__)
 #include <TargetConditionals.h>
+#endif
 #include <execinfo.h>
 #include <cstdlib>
 #include <fcntl.h>
@@ -42,7 +44,14 @@
 #include <universal/timing.h>
 #include <universal/profile.h>
 
+#if defined(__APPLE__)
 #include <sys/sysctl.h>
+#else
+#include <fstream>
+#if defined(__ANDROID__)
+#include <sys/system_properties.h>
+#endif
+#endif
 #include <unistd.h>
 #include <cstdarg>
 
@@ -237,6 +246,7 @@ void __cdecl Sys_LoadingKeepAlive()
 // ---------------------------------------------------------------------------
 // System information
 
+#if defined(__APPLE__)
 static void Sys_ReadSysctlString(const char *name, char *buffer, size_t size, const char *fallback)
 {
     size_t length = size;
@@ -278,6 +288,72 @@ static void Sys_FindInfo()
     I_strncpyz(sys_info.cpuVendor, "Apple", sizeof(sys_info.cpuVendor));
     Sys_ReadSysctlString("machdep.cpu.brand_string", sys_info.cpuName, sizeof(sys_info.cpuName), "Apple arm64");
 }
+#else
+static int Sys_SystemMemoryMB()
+{
+    const long pages = sysconf(_SC_PHYS_PAGES);
+    const long pageSize = sysconf(_SC_PAGESIZE);
+    if (pages <= 0 || pageSize <= 0)
+        return 1024;
+    const uint64_t megabytes = static_cast<uint64_t>(pages) * static_cast<uint64_t>(pageSize) / (1024 * 1024);
+    // Same cap the Windows build applies.
+    return megabytes > 1024 ? 1024 : static_cast<int>(megabytes);
+}
+
+static void Sys_ReadCpuName(char *buffer, size_t size)
+{
+    I_strncpyz(buffer, "arm64", size);
+#if defined(__ANDROID__)
+    char model[PROP_VALUE_MAX] = {};
+    char manufacturer[PROP_VALUE_MAX] = {};
+    if (__system_property_get("ro.soc.model", model) > 0)
+    {
+        __system_property_get("ro.soc.manufacturer", manufacturer);
+        Com_sprintf(buffer, static_cast<int>(size), "%s%s%s", manufacturer, manufacturer[0] ? " " : "", model);
+        return;
+    }
+    if (__system_property_get("ro.board.platform", model) > 0)
+    {
+        I_strncpyz(buffer, model, size);
+        return;
+    }
+#endif
+    std::ifstream cpuinfo("/proc/cpuinfo");
+    std::string line;
+    while (std::getline(cpuinfo, line))
+    {
+        const size_t colon = line.find(':');
+        if (colon == std::string::npos)
+            continue;
+        const std::string key = line.substr(0, line.find_last_not_of(" \t", colon - 1) + 1);
+        if (key == "model name" || key == "Hardware")
+        {
+            I_strncpyz(buffer, line.c_str() + std::min(line.size(), colon + 2), size);
+            return;
+        }
+    }
+}
+
+static void Sys_FindInfo()
+{
+    sys_info.logicalCpuCount = Sys_GetCpuCount();
+    const long online = sysconf(_SC_NPROCESSORS_ONLN);
+    sys_info.physicalCpuCount = online > 0 ? static_cast<int>(online) : sys_info.logicalCpuCount;
+    // The Windows build benchmarks x86 cores to pick default detail settings;
+    // report a fixed rating like the Apple build does.
+    sys_info.cpuGHz = 3.0;
+    sys_info.configureGHz = sys_info.cpuGHz * (sys_info.physicalCpuCount > 2 ? 2 : sys_info.physicalCpuCount);
+    sys_info.sysMB = Sys_SystemMemoryMB();
+    I_strncpyz(sys_info.gpuDescription, "OpenGL ES 3 GPU", sizeof(sys_info.gpuDescription));
+    sys_info.SSE = 0;
+#if defined(__aarch64__)
+    I_strncpyz(sys_info.cpuVendor, "ARM", sizeof(sys_info.cpuVendor));
+#else
+    I_strncpyz(sys_info.cpuVendor, "x86-64", sizeof(sys_info.cpuVendor));
+#endif
+    Sys_ReadCpuName(sys_info.cpuName, sizeof(sys_info.cpuName));
+}
+#endif
 
 void Sys_In_Restart_f()
 {
@@ -401,6 +477,13 @@ void KisakApple_TextReturn()
     Sys_QueEvent(0, SE_KEY, K_ENTER, 0, 0, nullptr);
 }
 
+// Android back button/gesture: the key that opens and closes the pause menu.
+void KisakApple_EscapeKey()
+{
+    Sys_QueEvent(0, SE_KEY, K_ESCAPE, 1, 0, nullptr);
+    Sys_QueEvent(0, SE_KEY, K_ESCAPE, 0, 0, nullptr);
+}
+
 void KisakApple_TouchEvent(int phase, float x, float y)
 {
     std::lock_guard<std::mutex> guard(g_touchLock);
@@ -520,7 +603,7 @@ static void KisakApple_ProbeGameData()
         const int openErr = fd < 0 ? errno : 0;
         if (fd >= 0)
             close(fd);
-        char resolved[1024] = "";
+        char resolved[PATH_MAX] = "";
         const char *rp = realpath(path, resolved);
         fprintf(stderr, "probe %s: lstat=%d link=%d stat=%d(%s) open=%s(%s) real=%s\n", rel, l, l == 0 && S_ISLNK(linkInfo.st_mode),
                 st, strerror(statErr), fd >= 0 ? "ok" : "fail", strerror(openErr), rp ? resolved : "-");

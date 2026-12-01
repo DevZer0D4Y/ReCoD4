@@ -1,0 +1,73 @@
+plugins {
+    id "com.android.application"
+}
+
+// Release signing is optional: pass -Pcod4.keystore=<file> -Pcod4.storePassword=...
+// -Pcod4.keyAlias=... -Pcod4.keyPassword=... (or sign the unsigned APK with apksigner).
+def keystoreFile = project.findProperty("cod4.keystore")
+
+android {
+    namespace "com.devz.cod4android"
+    compileSdk 35
+    ndkVersion "28.2.13676358"
+
+    defaultConfig {
+        applicationId "com.devz.cod4android"
+        minSdk 26
+        targetSdk 35
+        versionCode 4
+        versionName "1.0.3"
+        ndk {
+            // The engine is a 64-bit port (zone loading targets 64-bit structs).
+            abiFilters "arm64-v8a"
+        }
+        externalNativeBuild {
+            cmake {
+                // Release (-O3) for every variant: an unoptimized engine is unplayable,
+                // and Gradle would otherwise build release natives as RelWithDebInfo (-O2).
+                arguments "-DANDROID_STL=c++_shared", "-DKISAK_BUILD_SP=ON", "-DKISAK_BUILD_MP=ON",
+                        "-DCMAKE_BUILD_TYPE=Release"
+                targets "kisakcod_sp", "kisakcod_mp"
+            }
+        }
+    }
+
+    signingConfigs {
+        if (keystoreFile) {
+            release {
+                storeFile file(keystoreFile)
+                storePassword project.findProperty("cod4.storePassword")
+                keyAlias project.findProperty("cod4.keyAlias")
+                keyPassword project.findProperty("cod4.keyPassword")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (keystoreFile) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path file("../CMakeLists.txt")
+            version "3.31.6"
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    packaging {
+        jniLibs {
+            // Uncompressed and page aligned, so the engines load straight from the APK.
+            useLegacyPackaging false
+        }
+    }
+}

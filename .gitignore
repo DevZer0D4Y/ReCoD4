@@ -7,6 +7,9 @@
 DerivedData/
 *.app/
 *.ipa
+*.apk
+*.aab
+*.idsig
 *.zip
 *.o
 *.obj
@@ -24,7 +27,16 @@ DerivedData/
 CMakeCache.txt
 CMakeFiles/
 
+# Android Gradle/CMake build outputs and local SDK settings
+/ports/android/.gradle/
+/ports/android/build/
+/ports/android/app/build/
+/ports/android/app/.cxx/
+/ports/android/local.properties
+
 # Signing and local account/device data
+*.keystore
+*.jks
 *.mobileprovision
 *.p12
 *.pfx
@@ -62,6 +74,7 @@ cod4x_servers.txt
 *.ips
 *.crash
 *.before-cod4ios-*
+*.before-cod4android-*
 
 # Local caches and editor backups
 .DS_Store

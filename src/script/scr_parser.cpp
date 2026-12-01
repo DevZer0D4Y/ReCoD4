@@ -722,7 +722,7 @@ char *__cdecl Scr_ReadFile_FastFile(const char *filename, const char *extFilenam
     if (rawfile)
     {
         sourceBuf = (char *)rawfile->buffer;
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
         // Opt-in local debugging aid: KISAK_DUMP_SCRIPT=<substring of a script path> writes that script to Documents.
         if (const char *dumpWanted = getenv("KISAK_DUMP_SCRIPT"); dumpWanted && *dumpWanted && strstr(extFilename, dumpWanted))
         {

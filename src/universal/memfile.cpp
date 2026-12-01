@@ -5,7 +5,7 @@
 
 #include <thread>
 #include <functional>
-#if defined(__APPLE__)
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
 #include <zlib.h>
 #else
 #include <zlib/zlib.h>

@@ -5,7 +5,7 @@
 #include <universal/q_shared.h>
 #include "savedevice.h"
 #include <algorithm>
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
 #include "../../ports/ios/save/NativeSaveFile.h"
 #endif
 #include <qcommon/qcommon.h>
@@ -291,7 +291,7 @@ int __cdecl WriteSaveToDevice(unsigned char *data, struct SaveHeader const *save
 
 #ifdef KISAK_XBOX
 	g_saveDevice_lastSaveSucceeded = true;
-#elif defined(__APPLE__)
+#elif defined(__APPLE__) || defined(KISAK_POSIX_PORT)
     char temporary[260], destination[260];
     FS_BuildOSPath(fs_homepath->current.string, fs_gamedir, "save/temp.svg", temporary);
     FS_BuildOSPath(fs_homepath->current.string, "players", saveHeader->filename, destination);

@@ -1,4 +1,4 @@
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
 #include <cstdlib>
 #include <mutex>
 #include <set>
@@ -912,7 +912,7 @@ void __cdecl R_AddCmdDrawText(
     const float *color,
     int style)
 {
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
     // Diagnostic for text corruption on 64-bit: KISAK_LOG_TEXT=1 logs each
     // distinct string drawn, with non-printable bytes as hex.
     if (text && getenv("KISAK_LOG_TEXT"))

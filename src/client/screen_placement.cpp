@@ -5,7 +5,7 @@
 #include <client_mp/client_mp.h>
 #endif
 
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
 void KisakApple_GetDisplaySafeArea(float *horizontal, float *vertical);
 #endif
 
@@ -119,7 +119,7 @@ void __cdecl ScrPlace_CalcSafeAreaOffsets(
 #else
     safeAreaRatioHorz = 1.0f;
     safeAreaRatioVert = 1.0f;
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
     float safeHorizontal = 0.0f, safeVertical = 0.0f;
     KisakApple_GetDisplaySafeArea(&safeHorizontal, &safeVertical);
     if (cls.vidConfig.displayWidth > 0 && cls.vidConfig.displayHeight > 0)

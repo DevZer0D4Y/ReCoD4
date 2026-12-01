@@ -1,0 +1,165 @@
+# COD4Android
+
+The Android port of COD4iOS: Call of Duty 4: Modern Warfare (PC, 2007) single-player
+and CoD4x multiplayer in one app, with touch controls and gamepad support. It runs the
+same engine sources and port code as the iOS app; only what iOS does through Apple
+frameworks is replaced.
+
+**You need your own copy of the original PC game.** Modern Warfare Remastered files will
+not work. The source and APK do not include any game data.
+
+## Requirements
+
+- Android 8.0 (API 26) or later on a 64-bit ARM device (`arm64-v8a`), with OpenGL ES 3.0 or later.
+- Your PC game's `main` folder, `zone` folder and `localization.txt`, plus enough free
+  storage for them (about 7 GB for a full installation).
+- Internet access for multiplayer and the first CoD4x patch download.
+
+## Install
+
+The release APK is signed; install it by opening it on the device (allow installs from
+your browser or file manager when Android asks), or with `adb install COD4Android.apk`.
+Updates must be signed with the same key; otherwise uninstall first. **Uninstalling
+deletes the copied game files and your saves**, as deleting the iOS app does.
+
+## Copy the game files
+
+The game reads its files from the app's own folder:
+
+```text
+Android/data/com.devz.cod4android/files/
+├── localization.txt
+├── main/          # every .iwd archive, localized archives and video/
+└── zone/
+    └── english/   # your language folder: campaign, multiplayer and patch .ff files
+```
+
+Either:
+
+- **Import on the device:** put `localization.txt`, `main` and `zone` in any folder (for
+  example `Download/COD4`), open the app, tap **Import game folder…** and choose that
+  folder. A folder that contains a `Call of Duty 4` folder with the files also works.
+  Interrupted imports resume where they stopped.
+- **Copy over USB:** connect the phone to a computer in file-transfer mode and copy the
+  three items into `Android/data/com.devz.cod4android/files/` (open the app once first
+  so the folder exists).
+
+Keep the names and folder structure intact and do not extract `.iwd` or `.ff` files.
+
+### Cutscenes
+
+As on iOS, the Bink movies must be converted to H.264/AAC `.mp4` files with the same
+base names in `main/video/`; without them movies are skipped. Use the same script:
+
+```sh
+bash ports/ios/scripts/convert_videos.sh "/path/to/Call of Duty 4" all
+```
+
+## Playing
+
+The app starts in multiplayer on a fresh install. Choosing **Single Player** or
+**Multiplayer** in the game menu switches engines: the two cannot share a process, so the
+app offers to restart itself and loads the selected engine.
+
+On the first multiplayer launch the app downloads and verifies the public CoD4x
+compatibility patch (`cod4x_patchv2.ff`, pinned revision, SHA-256 checked), exactly like
+the iOS app. Server filtering, authentication behaviour and mod/custom-map downloads are
+the same as on iOS (see the main README).
+
+### Controls
+
+Touch controls and gamepad bindings match the iOS app (same layout, same Xbox-style
+defaults). Touch controls appear when no gamepad is connected; connecting one hides them.
+Android-specific additions:
+
+- **Back** (button or gesture) opens and closes the pause menu.
+- A **two-finger tap** in menus shows or hides the keyboard; it also appears by itself
+  when a game text field starts editing.
+
+### Performance options
+
+The engine frame rate is uncapped (`com_maxfps 0`) and presentation does not wait for
+vertical blank; the app also asks for the display's highest refresh rate. Actual FPS
+depends on the device. On slower GPUs, rendering below native resolution helps: create
+`android_settings.txt` in the game folder containing
+
+```text
+render_scale=0.75
+```
+
+(any value from 0.25 to 1.0). `commandline=+set ...` in the same file passes engine
+startup commands. FPS is logged to `kisakcod.log` and logcat every ten seconds.
+
+## Logs
+
+Console output is written to `kisakcod.log` in the game folder (the previous session is
+kept as `kisakcod.previous.log`) and mirrored to logcat under the tag `COD4Android`.
+
+## Build from source
+
+Requirements: JDK 17 or later, the Android SDK (platform 35, build-tools 35), NDK
+28.2.13676358 and CMake 3.31.6 (both installable with `sdkmanager`).
+
+```sh
+cd ports/android
+export ANDROID_HOME=/path/to/android-sdk
+./gradlew assembleRelease
+```
+
+The unsigned APK is `app/build/outputs/apk/release/app-release-unsigned.apk`. Sign it with
+your own key:
+
+```sh
+apksigner sign --ks my.keystore --out COD4Android.apk app/build/outputs/apk/release/app-release-unsigned.apk
+```
+
+or pass `-Pcod4.keystore=... -Pcod4.storePassword=... -Pcod4.keyAlias=... -Pcod4.keyPassword=...`
+to Gradle. Both engines build with optimizations in debug APKs too.
+
+### Linux host runner
+
+`ports/android/CMakeLists.txt` also builds `kisakcod_host_sp` / `kisakcod_host_mp` on
+Linux: the same engine and GLES backend running headlessly on Mesa (llvmpipe), for
+testing changes against real game data without a device.
+
+```sh
+sudo apt install libegl-dev libgles-dev libegl-mesa0 libopenal-dev zlib1g-dev
+cmake -S ports/android -B build/host-linux -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+cmake --build build/host-linux --target kisakcod_host_sp
+ALSOFT_DRIVERS=null KISAK_AUTO_PROFILE=test build/host-linux/kisakcod_host_sp \
+    --data "/path/to/Call of Duty 4" --seconds 300 --cmd "+devmap killhouse" --shot 200:/tmp/frame.ppm
+```
+
+Software rendering is slow; the runner checks correctness, not device performance.
+
+## How the port is put together
+
+| Piece | iOS | Android |
+| --- | --- | --- |
+| Engine and D3D9 object model | `src/`, `ports/ios/d3d9/d3d9_apple.cpp` | same files |
+| GPU backend | Metal (`ports/ios/d3d9/metal`) | OpenGL ES 3 (`gles/gles_backend.cpp`) |
+| Shader translation | DX9 SM3 → MSL | DX9 SM3 → GLSL ES 3.00 (`gles/dx9_glsl_translator.cpp`) |
+| Fastfile loading, scripts, saves, CoD4x networking, controller logic, touch layout | `ports/ios/*` | same files |
+| Cinematics | AVFoundation | MediaPlayer + AImageReader (`platform/android_video.cpp`) |
+| HTTP downloads | NSURLSession | HttpURLConnection via JNI (`platform/android_download.cpp`) |
+| Audio | OpenAL Soft (CoreAudio) | OpenAL Soft (OpenSL ES) |
+| App shell | UIKit (`ports/ios/app`) | Java activity + JNI (`app/`, `app_native/android_main.cpp`) |
+
+The GLES backend runs every GL call on a dedicated thread that owns the EGL context: the
+engine creates resources on its loader threads and draws on its renderer thread, and GL
+contexts are bound to one thread. Calls are recorded into an ordered queue, much like
+Metal command buffers, which also lets the engine and the GL driver work in parallel.
+Linked programs are cached with `glProgramBinary`, so shader compilation stalls happen
+once per device and driver version.
+
+Engine changes needed for Android and Linux (they are no-ops on Windows and Apple, where
+the affected types already had the expected size):
+
+- `long double` is `double` on MSVC and Apple arm64 but a 128-bit software type on
+  Android arm64; the engine now spells it `double`.
+- `va_list` and `jmp_buf` were passed as `char *`/`int *`, which only works where those
+  are the underlying types.
+- Pointer differences between unrelated objects were stored in `int`; that only holds
+  while both live within 2 GB of each other, as on iOS.
+- Plain `char` is signed on Windows and Apple but unsigned on Android arm64; the port
+  builds with `-fsigned-char`.

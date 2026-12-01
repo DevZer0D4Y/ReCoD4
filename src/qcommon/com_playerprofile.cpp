@@ -25,7 +25,7 @@ int __cdecl Com_BuildPlayerProfilePath_Internal(
     int pathSize,
     const char *playerName,
     const char *format,
-    char *vargs)
+    va_list vargs)
 {
     int totalLength; // [esp+0h] [ebp-Ch]
     int totalLengtha; // [esp+0h] [ebp-Ch]
@@ -186,7 +186,7 @@ void __cdecl Com_InitPlayerProfiles(int localClientNum)
         "true if player profile has been selected.");
     Dvar_ChangeResetValue((dvar_t*)ui_playerProfileAlreadyChosen, 1);
     com_playerProfile = Dvar_RegisterString("com_playerProfile", (char *)"", DVAR_ROM, "Player profile");
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
     // Opt-in for automated runs that start a map from the command line (the menu normally picks a profile):
     // KISAK_AUTO_PROFILE=<name> creates the profile folder if needed and makes it the active profile.
     if (const char *autoProfile = getenv("KISAK_AUTO_PROFILE"); autoProfile && *autoProfile && strlen(autoProfile) < 64)

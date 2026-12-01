@@ -18,7 +18,7 @@
 #include <universal/com_files.h>
 #include "sv_public.h"
 #include <cgame/cg_main.h>
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
 #include <win32/win_localize.h>
 #endif
 
@@ -362,7 +362,7 @@ void __cdecl ShowLoadErrorsSummary(const char *mapName, unsigned int count)
 
     if (showError)
     {
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
         // On iOS the summary page pauses the level behind a modal menu; the details
         // are in the console log anyway, so only show it in developer mode.
         if (!com_developer || !com_developer->current.integer)
@@ -909,7 +909,7 @@ void SV_ScriptProfile_f()
 {
   int nesting; // r7
   const char *v1; // r3
-  long double v2; // fp2
+  double v2; // fp2
 
   nesting = sv_cmd_args.nesting;
   if (sv_cmd_args.nesting >= 8u)
@@ -935,7 +935,7 @@ void SV_ScriptBuiltin_f()
 {
     int nesting; // r7
     const char *v1; // r3
-    long double v2; // fp2
+    double v2; // fp2
 
     nesting = sv_cmd_args.nesting;
     if (sv_cmd_args.nesting >= 8u)
@@ -1075,7 +1075,7 @@ void SV_Map_f()
         G_SetPendingLoadName(filename);
     }
     I_strlwr(mapname);
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
     if (useFastFile->current.enabled)
     {
         char zonePath[MAX_OSPATH];

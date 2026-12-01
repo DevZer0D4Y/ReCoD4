@@ -97,7 +97,7 @@ void __cdecl Actor_SetAnimScript(
         self->moveMode = moveMode;
         self->pushable = 1;
         Actor_ClearKeepClaimedNode(self);
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
         static int animScriptReports = 0;
         if (animScriptReports < 8)
         {

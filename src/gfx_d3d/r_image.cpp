@@ -328,7 +328,7 @@ void __cdecl Load_Texture(GfxTexture *remoteLoadDef, GfxImage *image)
             }
             data = &loadDef->data[0];
             mipCount = Image_CountMipmaps(loadDef->flags, image->width, image->height, image->depth);
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
             {
                 // Diagnostic: dump raw fastfile texture data for a few character/prop images (texture corruption investigation).
                 static int textureDumps = 0;
@@ -765,10 +765,11 @@ void __cdecl R_SetPicmip()
                 minPicmip = sysMemInMegs <= 0x280;
             else
                 minPicmip = 2;
-#if defined(__APPLE__) && defined(KISAK_SP) && TARGET_OS_IPHONE && !TARGET_OS_SIMULATOR
+#if (defined(__APPLE__) && defined(KISAK_SP) && TARGET_OS_IPHONE && !TARGET_OS_SIMULATOR) || (defined(__ANDROID__) && defined(KISAK_SP))
             // Campaign textures share the iPhone's app memory budget with the
             // engine. Full resolution exceeds that budget; HUD images marked
-            // no-picmip retain their original resolution.
+            // no-picmip retain their original resolution. Android phones decode
+            // DXT to RGBA8 on most GPUs, so they apply the same cap.
             minPicmip = std::max(minPicmip, 1);
 #endif
             if (minPicmip)

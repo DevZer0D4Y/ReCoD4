@@ -31,7 +31,9 @@ void NetadrToSockadr(const netadr_t &address, sockaddr_in &out)
 {
     memset(&out, 0, sizeof(out));
     out.sin_family = AF_INET;
-    out.sin_len = sizeof(out);
+#if defined(__APPLE__) || defined(__FreeBSD__)
+    out.sin_len = sizeof(out); // BSD sockets only
+#endif
     if (address.type == NA_BROADCAST)
     {
         out.sin_addr.s_addr = INADDR_BROADCAST;
@@ -68,7 +70,9 @@ int OpenSocket(uint16_t port, const char *label)
 
     sockaddr_in address = {};
     address.sin_family = AF_INET;
-    address.sin_len = sizeof(address);
+#if defined(__APPLE__) || defined(__FreeBSD__)
+    address.sin_len = sizeof(address); // BSD sockets only
+#endif
     address.sin_addr.s_addr = INADDR_ANY;
     address.sin_port = htons(port);
     if (bind(handle, reinterpret_cast<sockaddr *>(&address), sizeof(address)) < 0)

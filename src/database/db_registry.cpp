@@ -1,4 +1,4 @@
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
 #include <cstdio>
 #include <mutex>
 #include <set>
@@ -1956,7 +1956,7 @@ XAssetHeader __cdecl DB_AddXAsset(XAssetType type, XAssetHeader header)
     return existingEntry->entry.asset.header;
 }
 
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
 // DB_AddXAsset has internal linkage; the 64-bit zone loader registers through this.
 XAssetHeader DB_AddXAsset_Apple(XAssetType type, XAssetHeader header)
 {
@@ -2215,7 +2215,7 @@ void __cdecl DB_GetXAsset(XAssetType type, XAssetHeader header)
     {
         if (!assetEntryIndex)
         {
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
             // A marked reference that is not a registered pool header. Report it
             // once per asset instead of asserting and walking entry 0 forever.
             static std::mutex reportLock;
@@ -2486,7 +2486,7 @@ void __cdecl  DB_Thread(uint32_t threadContext)
     if (setjmp(*Value))
     {
         Profile_Recover(1);
-#if defined(__APPLE__)
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
         // No debugger trap on iOS: let Com_ErrorAbort report the error.
 #elif defined(__llvm__)
         __builtin_debugtrap();
@@ -3117,7 +3117,7 @@ void __cdecl DB_ShutdownXAssets()
     Sys_UnlockWrite(&db_hashCritSect);
 }
 
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
 void DB_FreeXFileContent_Apple(XZoneMemory *zoneMem);
 #endif
 
@@ -3125,7 +3125,7 @@ void __cdecl DB_FreeXZoneMemory(XZoneMemory *zoneMem)
 {
     uint32_t blockIndex; // [esp+0h] [ebp-4h]
 
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
     DB_FreeXFileContent_Apple(zoneMem);
 #endif
     DB_ReleaseGeometryBuffers(zoneMem);

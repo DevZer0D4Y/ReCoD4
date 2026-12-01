@@ -155,7 +155,7 @@ void R_SkinXModelCmd(_WORD *data)
                 if (skinnedSurf->skinnedVert)
                     skinVertNormalIn = &gfxBuf.oldSkinnedCacheNormalsAddr[skinnedSurf->oldSkinnedCachedOffset >> 5];
             }
-#if defined(_M_IX86) || defined(__i386__) || defined(_M_X64) || defined(__x86_64__)
+#if (defined(_M_IX86) || defined(__i386__) || defined(_M_X64) || defined(__x86_64__)) && !defined(KISAK_POSIX_PORT) // the port runs the portable path, as on arm64
             R_SkinXSurfaceSkinnedSse(xsurf, &boneSkelMats[boneIndex], skinVertNormalIn, skinVertNormalOut, skinVerticesOut);
 #else
             // The SSE skinning path is x86-only; other CPUs use the portable skinner.

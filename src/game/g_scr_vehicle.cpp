@@ -1,4 +1,4 @@
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
 #include <xanim/xmodel.h>
 DObj_s *__cdecl Com_GetServerDObj(uint32_t handle);
 #endif
@@ -3372,7 +3372,7 @@ void __cdecl VEH_InitModelAndValidateTags(gentity_s *ent, int32_t *infoIdx)
     G_DObjUpdate(ent);
     if (!VEH_DObjHasRequiredTags(ent, *infoIdx))
     {
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
         {
             static int vehTagReports = 0;
             if (vehTagReports++ < 4)

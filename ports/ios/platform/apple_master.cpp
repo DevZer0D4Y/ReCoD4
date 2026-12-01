@@ -9,6 +9,12 @@
 #include <poll.h>
 #include <unistd.h>
 #include <algorithm>
+
+#ifdef MSG_NOSIGNAL
+static constexpr int kSendFlags = MSG_NOSIGNAL;
+#else
+static constexpr int kSendFlags = 0;
+#endif
 namespace {
 std::future<std::vector<KisakMasterAddress>> query;
 std::vector<KisakMasterAddress> fetch() {
@@ -18,7 +24,9 @@ std::vector<KisakMasterAddress> fetch() {
     int fd = -1;
     for (auto *a = addresses; a; a = a->ai_next) {
         fd = socket(a->ai_family, a->ai_socktype, a->ai_protocol); if (fd < 0) continue;
+#ifdef SO_NOSIGPIPE
         const int yes = 1; setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &yes, sizeof(yes));
+#endif
         fcntl(fd, F_SETFL, O_NONBLOCK);
         connect(fd, a->ai_addr, a->ai_addrlen);
         pollfd p{fd, POLLOUT, 0}; int error = 0; socklen_t n = sizeof(error);
@@ -31,7 +39,7 @@ std::vector<KisakMasterAddress> fetch() {
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
     while (sent < sizeof(command) && std::chrono::steady_clock::now() < deadline) {
         pollfd p{fd, POLLOUT, 0}; if (poll(&p, 1, 500) <= 0) continue;
-        ssize_t n = ::send(fd, command + sent, sizeof(command) - sent, 0); if (n <= 0) { close(fd); return result; } sent += size_t(n);
+        ssize_t n = ::send(fd, command + sent, sizeof(command) - sent, kSendFlags); if (n <= 0) { close(fd); return result; } sent += size_t(n);
     }
     std::vector<uint8_t> bytes; bool complete = false;
     while (bytes.size() < 256 * 1024 && std::chrono::steady_clock::now() < deadline) {

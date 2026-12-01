@@ -4,7 +4,7 @@
 
 #include <universal/q_shared.h>
 #include <client_mp/cl_cod4x.h>
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
 #include "../../ports/ios/platform/apple_engine_mode.h"
 #endif
 #include "client_mp.h"
@@ -43,7 +43,7 @@
 #ifdef WIN32
 #include <win32/win_steam.h>
 #include <universal/base64.h>
-#elif defined(__APPLE__)
+#elif defined(__APPLE__) || defined(KISAK_POSIX_PORT)
 #include "../../ports/ios/compat/steam_apple.h"
 #include "../../ports/ios/platform/apple_download.h"
 #include <universal/base64.h>
@@ -270,7 +270,7 @@ const char *CL_GetClientGuid()
     if (!cl_guid->current.string || strlen(cl_guid->current.string) != 32)
     {
         char guid[33];
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
         unsigned char entropy[16];
         arc4random_buf(entropy, sizeof(entropy));
         for (int i = 0; i < 16; ++i) {
@@ -2086,7 +2086,7 @@ void __cdecl CL_NextDownload(int32_t localClientNum);
 
 void __cdecl CL_WWWDownload()
 {
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
     {
         // Feed the download screen: the transfer runs in the port's downloader, so the byte
         // counters the UI reads have to be copied across each frame.
@@ -2610,7 +2610,7 @@ void __cdecl CL_startSingleplayer_f()
 {
     if (!Sys_IsMainThread())
         MyAssertHandler(".\\client_mp\\cl_main_mp.cpp", 4558, 0, "%s", "Sys_IsMainThread()");
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
     // Retail launches cod3sp.exe here. iOS will not let one app start another executable, and the
     // two engines cannot share a binary, so record the choice and let the launcher act on it.
     KisakApple_SetEngineMode("sp");
@@ -3705,7 +3705,7 @@ void __cdecl CL_ServerStatus_f()
     }
 }
 
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
 void __cdecl LAN_GetServerAddressString(int source, uint32_t n, char *buf, int buflen); // ui_main_mp.cpp
 
 // Lists the servers the browser currently shows, with the address each row resolves to.
@@ -3829,7 +3829,7 @@ void __cdecl CL_InitOnceForAllClients()
         "Multiplier for max angle speed for game pad and keyboard");
     cl_maxpackets = Dvar_RegisterInt(
         "cl_maxpackets",
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
         125, // Match the working iPhone network settings on fresh installations.
 #else
         30,
@@ -3894,12 +3894,12 @@ void __cdecl CL_InitOnceForAllClients()
         (DvarLimits)0x32000000000LL,
         DVAR_NOFLAG,
         "Y position to draw the profile data");
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
     { void KisakApple_ControllerRegisterDvars(); KisakApple_ControllerRegisterDvars(); }
 #endif
     name = Dvar_RegisterString("name", "", 3u, "Player name");
     Dvar_RegisterInt("rate", 25000, (DvarLimits)0x61A8000003E8LL, DVAR_ARCHIVE | DVAR_USERINFO, "Player's preferred baud rate");
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
     Dvar_RegisterInt("snaps", 40, 1, 75, DVAR_ARCHIVE | DVAR_USERINFO, "Snapshot rate");
 #else
     Dvar_RegisterInt("snaps", 20, 1, 75, DVAR_ARCHIVE | DVAR_USERINFO, "Snapshot rate");
@@ -3963,7 +3963,7 @@ void __cdecl CL_InitOnceForAllClients()
     Cmd_AddServerCommandInternal("reconnect", CL_Reconnect_f, &CL_Reconnect_f_VAR_SERVER);
     Cmd_AddCommandInternal("localservers", CL_LocalServers_f, &CL_LocalServers_f_VAR);
     Cmd_AddCommandInternal("globalservers", CL_GlobalServers_f, &CL_GlobalServers_f_VAR);
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
     // Port helpers: inspect the browser list and join by row, which is what the menu's
     // "Connect to server" does internally.
     static cmd_function_s CL_ServerList_f_VAR;

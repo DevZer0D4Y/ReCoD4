@@ -8,7 +8,7 @@
 
 #include <universal/com_files.h>
 
-int __cdecl DL_VPrintf(const char *fmt, char *argptr)
+int __cdecl DL_VPrintf(const char *fmt, va_list argptr)
 {
     char msg[1028]; // [esp+10h] [ebp-408h] BYREF
 
@@ -86,7 +86,7 @@ void DL_CancelDownload()
 //#endif
 //}
 
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
 #include "../../ports/ios/platform/apple_download.h"
 #endif
 
@@ -115,7 +115,7 @@ void __cdecl DL_InitDownload()
 bool dl_isMotd;
 int __cdecl DL_BeginDownload(char *localName, char *remoteName)
 {
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
     // NSURLSession replaces the libwww client the original used (see apple_download.mm).
     Com_Printf(CON_CHANNEL_DONT_FILTER, "Downloading %s from %s\n", localName ? localName : "?",
                remoteName ? remoteName : "?");
@@ -240,7 +240,7 @@ int __cdecl DL_BeginDownload(char *localName, char *remoteName)
 
 int __cdecl DL_DownloadLoop()
 {
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
     return KisakDownload_Poll();
 #else
     return 0;
@@ -264,7 +264,7 @@ int __cdecl DL_DownloadLoop()
 
 bool __cdecl DL_InProgress()
 {
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
     // The client only pumps CL_WWWDownload (which renames the finished file and acknowledges the
     // server) while this says a transfer is live, so it has to track the real one.
     return KisakDownload_InProgress() != 0;

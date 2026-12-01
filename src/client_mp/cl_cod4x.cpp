@@ -19,9 +19,14 @@ void CL_InitServerInfo(serverInfo_t *server, netadr_t adr);
 #include "../../ports/ios/network/cod4x_commands.h"
 #include "../../ports/ios/network/cod4x_server_filter.h"
 #include "../../ports/ios/network/cod4x_verified_servers.h"
-#ifdef __APPLE__
+#if defined(__APPLE__)
 #include <CommonCrypto/CommonCryptor.h>
+#endif
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
 #include "../../ports/ios/platform/apple_master.h"
+#endif
+#if defined(KISAK_POSIX_PORT)
+#include "../../ports/android/platform/aes128_cbc.h"
 #endif
 
 namespace {
@@ -156,15 +161,21 @@ void sendStats(msg_t *request) {
     MSG_WriteLong(&msg, 9);
     if (!LiveStorage_DoWeHaveStats()) MSG_WriteByte(&msg, 0);
     else {
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
         uint8_t encrypted[8192]; uint8_t key[16];
         const uint32_t challenge = CL_GetLocalClientConnection(0)->challenge;
         for (int i = 0; i < 16; ++i) key[i] = uint8_t(challenge >> (8 * (i % 4)));
         const uint8_t iv[16] = {0x4f,0x11,0x62,0xeb,0x44,0x61,0x99,0x66,0xa4,0xcf,0x41,0x73,0x99,0x12,0x55,0xb9};
+#if defined(__APPLE__)
         size_t written = 0;
         if (CCCrypt(kCCEncrypt, kCCAlgorithmAES, 0, key, sizeof(key), iv,
             LiveStorage_GetStatBuffer()->playerStats, 8192, encrypted, sizeof(encrypted), &written) != kCCSuccess || written != 8192)
             Com_Error(ERR_DROP, "CoD4x statistics encryption failed");
+#else
+        // Same AES-128-CBC without padding as the CommonCrypto call above.
+        if (!kisak::crypto::Aes128CbcEncrypt(key, iv, (const uint8_t *)LiveStorage_GetStatBuffer()->playerStats, 8192, encrypted))
+            Com_Error(ERR_DROP, "CoD4x statistics encryption failed");
+#endif
         MSG_WriteByte(&msg, 2); MSG_WriteLong(&msg, 8192); MSG_WriteData(&msg, encrypted, 8192);
 #else
         MSG_WriteByte(&msg, 0);
@@ -246,7 +257,7 @@ void CL_CoD4xStart() {
 }
 bool CL_CoD4xPacket(msg_t *msg) { return started && channel.receive(msg->data, msg->cursize); }
 void CL_CoD4xRefreshServers() {
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
     if (!cl_hideSteamServers)
         cl_hideSteamServers = Dvar_RegisterBool("cl_hideSteamServers", 1, DVAR_ARCHIVE,
             "Show verified compatible servers; hide unknown servers and explicit authentication rejections");
@@ -254,7 +265,7 @@ void CL_CoD4xRefreshServers() {
 #endif
 }
 void CL_CoD4xFrame(int localClientNum) {
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
     KisakMasterAddress addresses[8192];
     const int count = KisakMaster_Poll(addresses, 8192);
     if (count) {

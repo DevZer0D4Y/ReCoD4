@@ -1,4 +1,4 @@
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
 #include <map>
 #include <mutex>
 #include <string>
@@ -7,7 +7,7 @@
 #include "assertive.h"
 #include <win32/win_local.h>
 #include <cstdarg>
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
 #include <execinfo.h>
 #endif
 
@@ -722,7 +722,7 @@ void MyAssertHandler(const char *filename, int line, int type, const char *fmt, 
             fclose( f );
         }
     }
-#elif defined(__APPLE__)
+#elif defined(__APPLE__) || defined(KISAK_POSIX_PORT)
     // Report and continue, like the shipped non-pure build, but keep the
     // failure visible: 64-bit layout bugs surface here first.
     {

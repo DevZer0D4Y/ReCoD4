@@ -474,7 +474,7 @@ char __cdecl Image_LoadFromFileWithReader(GfxImage *image, int(__cdecl *OpenFile
                     imageData = Image_AllocTempMemory(readSize);
                     if (FS_Read(imageData, readSize, fileHandle) == readSize)
                     {
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
                         {
                             // Diagnostic: hash what the engine read, to compare with the .iwi inside the .iwd (texture corruption).
                             static int iwiReports = 0;

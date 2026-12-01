@@ -40,7 +40,7 @@ void __cdecl CalcDeltaOriginAndAngles(
     float *origin,
     float *angles)
 {
-    long double v8; // fp4
+    double v8; // fp4
     double v9; // fp2
     double v10; // fp1
     double yaw; // fp1
@@ -331,7 +331,7 @@ void __cdecl G_ReduceOriginError(float *origin, float *originError, double maxCh
 void __cdecl G_ReduceAnglesError(float *angles, float *anglesError, double maxChange)
 {
     float *v4; // r31
-    int v5; // r30
+    ptrdiff_t v5; // r30 - distance between two unrelated arrays: must not be truncated on 64-bit
     int v6; // r29
     double v7; // fp0
 

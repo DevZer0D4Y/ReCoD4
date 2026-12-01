@@ -93,14 +93,21 @@ static ID_INLINE int BigLong(int l) { return LongSwap(l); }
 
 #define	PATH_SEP '\\'
 
-#elif defined(__APPLE__)
+#elif defined(__APPLE__) || defined(KISAK_POSIX_PORT)
 
 #define	MAC_STATIC
 
-#ifdef NDEBUG
-#define	CPUSTRING	"apple-arm64"
+#if defined(__ANDROID__)
+#define	CPUSTRING_BASE	"android-arm64"
+#elif defined(__linux__)
+#define	CPUSTRING_BASE	"linux-x86_64"
 #else
-#define	CPUSTRING	"apple-arm64-debug"
+#define	CPUSTRING_BASE	"apple-arm64"
+#endif
+#ifdef NDEBUG
+#define	CPUSTRING	CPUSTRING_BASE
+#else
+#define	CPUSTRING	CPUSTRING_BASE "-debug"
 #endif
 
 #define	PITCH				0		// up / down

@@ -214,7 +214,7 @@ void __cdecl DB_FinishGeometryBlocks(XZoneMemory *zoneMem)
     }
 }
 
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
 void DB_LoadXFileContent_Apple(XZoneMemory *zoneMem, const char *zoneName);
 #endif
 
@@ -294,7 +294,7 @@ void __cdecl DB_LoadXFileInternal()
     }
     DB_AllocXZoneMemory(file.blockSize, g_load.filename, g_load.zoneMem, g_load.allocType);
     DB_InitStreams(g_load.zoneMem);
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
     // Zones are stored with 32-bit layouts; the Apple build loads them into
     // native 64-bit structures (ports/ios/engine/db_zoneload_apple.cpp).
     DB_LoadXFileContent_Apple(g_load.zoneMem, g_load.filename);

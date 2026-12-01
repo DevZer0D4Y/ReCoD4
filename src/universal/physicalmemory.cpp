@@ -19,7 +19,7 @@ void __cdecl PMem_Init()
 {
     uint8_t *memory; // [esp+0h] [ebp-4h]
 
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
     // 128MB is the stock reservation. Modded multiplayer servers ship extra fastfiles that do not
     // fit in it ("Need N more bytes of ram"), and the mapping is lazy here, so reserve more:
     // untouched pages cost nothing. 256MB still came up ~12MB short loading mp_bloc behind the

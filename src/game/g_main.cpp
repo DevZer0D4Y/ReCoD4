@@ -1004,7 +1004,7 @@ void GScr_LoadScriptsAndAnims()
     functions.address = address;
     mapname = Dvar_GetString("mapname");
     GScr_LoadScripts(mapname, &functions);
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(KISAK_POSIX_PORT)
     Com_Printf(CON_CHANNEL_SERVER, "GScr: load pass registered %d script functions\n", functions.count);
 #endif
     functions.maxSize = functions.count;
