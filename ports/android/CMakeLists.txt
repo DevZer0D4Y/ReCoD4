@@ -89,19 +89,36 @@ list(FILTER KISAK_MP_SOURCES INCLUDE REGEX "\\.(c|cpp)$")
 list(REMOVE_ITEM KISAK_MP_SOURCES ${KISAK_ENGINE_WINDOWS_ONLY})
 list(REMOVE_DUPLICATES KISAK_MP_SOURCES)
 
-# The engine carries zlib 1.1.4 (deps/zlib). On the Switch every library is
-# static, and curl and FFmpeg need devkitPro's zlib, so the engine uses that one
-# too: it only calls the stable public API (inflate/deflate and crc32), whose
-# z_stream layout has not changed. maketree.c there is a stand-alone tool.
+# The engine carries zlib 1.1.4 (deps/zlib) and depends on it: with zlib 1.3
+# the large streamed sounds in the .iwd archives fail to open. On the Switch
+# every library is static and curl and FFmpeg link devkitPro's zlib, so there
+# the engine's copy is compiled under private names (kisak_zlib_*); callers in
+# the engine pick them up through the same definitions. maketree.c is a
+# stand-alone tool with its own main().
 if(NINTENDO_SWITCH)
-    set(KISAK_SYSTEM_ZLIB_DEFAULT ON)
+    set(KISAK_PRIVATE_ZLIB_DEFAULT ON)
 else()
-    set(KISAK_SYSTEM_ZLIB_DEFAULT OFF)
+    set(KISAK_PRIVATE_ZLIB_DEFAULT OFF)
 endif()
-option(KISAK_SYSTEM_ZLIB "Link the platform zlib instead of the engine's zlib 1.1.4" ${KISAK_SYSTEM_ZLIB_DEFAULT})
-if(KISAK_SYSTEM_ZLIB)
-    list(FILTER KISAK_SP_SOURCES EXCLUDE REGEX "/deps/zlib/")
-    list(FILTER KISAK_MP_SOURCES EXCLUDE REGEX "/deps/zlib/")
+option(KISAK_PRIVATE_ZLIB "Give the engine's zlib 1.1.4 private symbol names" ${KISAK_PRIVATE_ZLIB_DEFAULT})
+set(KISAK_PRIVATE_ZLIB_DEFINITIONS "")
+if(KISAK_PRIVATE_ZLIB)
+    set(KISAK_ZLIB_SYMBOLS
+        _dist_code _length_code _tr_align _tr_flush_block _tr_init _tr_stored_block _tr_tally
+        adler32 compress compress2 crc32 deflate deflateCopy deflateEnd deflateInit2_ deflateInit_
+        deflateParams deflateReset deflateSetDictionary deflate_copyright get_crc_table
+        gzclose gzdopen gzeof gzerror gzflush gzgetc gzgets gzopen gzprintf gzputc gzputs gzread
+        gzrewind gzseek gzsetparams gztell gzwrite
+        inflate inflateEnd inflateInit2_ inflateInit_ inflateReset inflateSetDictionary inflateSync
+        inflateSyncPoint inflate_blocks inflate_blocks_free inflate_blocks_new inflate_blocks_reset
+        inflate_blocks_sync_point inflate_codes inflate_codes_free inflate_codes_new inflate_copyright
+        inflate_fast inflate_flush inflate_mask inflate_set_dictionary inflate_trees_bits
+        inflate_trees_dynamic inflate_trees_fixed uncompress zError z_errmsg zcalloc zcfree zlibVersion)
+    foreach(symbol IN LISTS KISAK_ZLIB_SYMBOLS)
+        list(APPEND KISAK_PRIVATE_ZLIB_DEFINITIONS "${symbol}=kisak_zlib_${symbol}")
+    endforeach()
+    list(FILTER KISAK_SP_SOURCES EXCLUDE REGEX "/deps/zlib/maketree\\.c$")
+    list(FILTER KISAK_MP_SOURCES EXCLUDE REGEX "/deps/zlib/maketree\\.c$")
 endif()
 
 # Port sources shared with iOS. Everything here is plain C++ over POSIX.
@@ -254,7 +271,8 @@ function(kisak_engine_library name mode sources)
         COMPILE_DEFINITIONS "DR_WAV_IMPLEMENTATION;DR_MP3_IMPLEMENTATION")
     target_compile_features(${name} PRIVATE cxx_std_20)
     target_compile_definitions(${name} PRIVATE
-        ${mode} CINEMA USE_SEPARATE_BLIT_TEXTURE KISAK_OPENAL RELEASE_ASSERTS KISAK_POSIX_PORT)
+        ${mode} CINEMA USE_SEPARATE_BLIT_TEXTURE KISAK_OPENAL RELEASE_ASSERTS KISAK_POSIX_PORT
+        ${KISAK_PRIVATE_ZLIB_DEFINITIONS})
     if(NINTENDO_SWITCH)
         # newlib gaps (sys/mman.h, ...) filled in ports/switch/compat.
         target_include_directories(${name} BEFORE PRIVATE "${SWITCH_PORT_DIR}/compat/include" "${SWITCH_PORT_DIR}/platform")

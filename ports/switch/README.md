@@ -154,4 +154,6 @@ Switch-specific details:
 - `exit()` from any thread is handed to the main thread (`--wrap=exit`). It releases the
   display from EGL, shows any message, and ends the process. Returning to the Homebrew Menu
   with engine threads still alive is not safe on Horizon.
-- The engine's own zlib 1.1.4 is replaced by devkitPro's, which curl and FFmpeg link too.
+- The engine keeps its own zlib 1.1.4, compiled under private names (`kisak_zlib_*`), next to
+  devkitPro's zlib for curl and FFmpeg. With zlib 1.3 the engine fails to open the large
+  streamed sounds in the `.iwd` archives.
