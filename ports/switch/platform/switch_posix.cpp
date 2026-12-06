@@ -151,6 +151,31 @@ extern "C" int _getentropy_r(struct _reent *, void *buffer, size_t length)
     return 0;
 }
 
+// rename() with POSIX semantics: replace an existing file. The Switch's file
+// system refuses to rename onto an existing name (EEXIST), which made every
+// checkpoint and "save and quit" fail ("could not be committed (File exists)")
+// and would do the same to configs, downloads and the log rotation. Every call
+// to rename() is routed here (--wrap=rename, ports/switch/CMakeLists.txt).
+extern "C" int __real_rename(const char *from, const char *to);
+extern "C" int __wrap_rename(const char *from, const char *to)
+{
+    if (__real_rename(from, to) == 0)
+        return 0;
+    const int error = errno;
+    struct stat source, target;
+    if (stat(from, &source) != 0 || stat(to, &target) != 0 || !S_ISREG(target.st_mode) || S_ISDIR(source.st_mode))
+    {
+        errno = error;
+        return -1;
+    }
+    if (unlink(to) != 0)
+    {
+        errno = error;
+        return -1;
+    }
+    return __real_rename(from, to);
+}
+
 extern "C" uint64_t KisakSwitch_TotalMemory(void)
 {
     u64 value = 0;

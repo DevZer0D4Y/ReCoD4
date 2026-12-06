@@ -276,7 +276,10 @@ function(kisak_engine_library name mode sources)
     if(NINTENDO_SWITCH)
         # newlib gaps (sys/mman.h, ...) filled in ports/switch/compat.
         target_include_directories(${name} BEFORE PRIVATE "${SWITCH_PORT_DIR}/compat/include" "${SWITCH_PORT_DIR}/platform")
-        # GCC (devkitA64) is stricter than clang about the decompiled code's casts.
+    endif()
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        # GCC (devkitA64 for the Switch, or a GCC host build) is stricter than
+        # clang about the decompiled code's casts.
         target_compile_options(${name} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fpermissive>)
     endif()
     target_include_directories(${name} PRIVATE

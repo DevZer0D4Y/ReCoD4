@@ -2672,13 +2672,21 @@ void main() { color = texture(source, uv); }
         {
             m_stats.glBusyMsPerFrame = m_framesThisSecond ? m_busySeconds * 1000.0 / m_framesThisSecond : 0.0;
             m_busySeconds = 0.0;
+            double perFrame[kTimeCategories];
+            for (int i = 0; i < kTimeCategories; ++i)
+            {
+                perFrame[i] = m_framesThisSecond ? m_categorySeconds[i] * 1000.0 / m_framesThisSecond : 0.0;
+                m_categorySeconds[i] = 0.0;
+            }
             m_stats.lastSecondFps = m_framesThisSecond / elapsed;
             m_framesThisSecond = 0;
             m_secondStart = now;
             static int reports = 0;
             if (++reports % 10 == 1)
-                Log("%.1f fps, %u draws per frame, GL thread %.2f ms per frame, %u programs", m_stats.lastSecondFps, m_stats.drawsLastFrame,
-                    m_stats.glBusyMsPerFrame, m_stats.programsLinked);
+                Log("%.1f fps, %u draws per frame, GL thread %.2f ms per frame (staging %.1f, draws %.1f, textures %.1f, buffers %.1f, "
+                    "present %.1f, other %.1f), %u programs",
+                    m_stats.lastSecondFps, m_stats.drawsLastFrame, m_stats.glBusyMsPerFrame, perFrame[kTimeStage], perFrame[kTimeDraw],
+                    perFrame[kTimeTexture], perFrame[kTimeBuffer], perFrame[kTimePresent], perFrame[kTimeOther], m_stats.programsLinked);
         }
     }
 
@@ -2810,11 +2818,29 @@ void main() { color = texture(source, uv); }
             LogOnce("GL error 0x" + std::to_string(error) + " after op " + std::to_string(static_cast<int>(op)));
     }
 
+    // Where the GL thread's time goes, per presented frame (logged with the FPS).
+    enum TimeCategory { kTimeStage, kTimeDraw, kTimeTexture, kTimeBuffer, kTimePresent, kTimeOther, kTimeCategories };
+    static TimeCategory CategoryFor(Op op)
+    {
+        switch (op)
+        {
+        case Op::Draw: case Op::Clear: case Op::Blit: return kTimeDraw;
+        case Op::CreateTexture: case Op::DestroyTexture: case Op::UploadTexture: return kTimeTexture;
+        case Op::CreateBuffer: case Op::DestroyBuffer: case Op::UploadBuffer: return kTimeBuffer;
+        case Op::Present: return kTimePresent;
+        default: return kTimeOther;
+        }
+    }
+
     void Execute()
     {
         if (m_working.empty())
             return;
+        using Clock = std::chrono::steady_clock;
+        const auto stageStart = Clock::now();
         StageBatch();
+        auto opStart = Clock::now();
+        m_categorySeconds[kTimeStage] += std::chrono::duration<double>(opStart - stageStart).count();
         uint8_t *cursor = m_working.data();
         uint8_t *end = cursor + m_working.size();
         while (cursor < end)
@@ -2850,6 +2876,9 @@ void main() { color = texture(source, uv); }
             }
             if (m_debug)
                 CheckError(header.op);
+            const auto opEnd = Clock::now();
+            m_categorySeconds[CategoryFor(header.op)] += std::chrono::duration<double>(opEnd - opStart).count();
+            opStart = opEnd;
             cursor += header.size;
         }
         if (m_uniformSlotUsed || m_streamSlotUsed)
@@ -2883,6 +2912,7 @@ void main() { color = texture(source, uv); }
     std::string m_shaderCacheDir;
     std::string m_screenshotPath;
     std::thread m_thread;
+    double m_categorySeconds[kTimeCategories] = {}; // GL thread only
     bool m_shutdown = false; // guarded by m_mutex
     bool m_stopped = false;  // guarded by m_mutex
 

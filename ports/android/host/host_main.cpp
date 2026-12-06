@@ -104,19 +104,26 @@ int main(int argc, char **argv)
 
     // KISAK_HOST_PAD=1: report a connected gamepad with nothing pressed, as a
     // handheld with built-in controls does, so controller prompts are drawn.
-    const bool pad = getenv("KISAK_HOST_PAD") && getenv("KISAK_HOST_PAD")[0] == '1';
+    // KISAK_HOST_PAD=forward: the same, holding the left stick forward from
+    // KISAK_HOST_PAD_AFTER seconds on (to check that the player moves).
+    const char *padMode = getenv("KISAK_HOST_PAD");
+    const bool pad = padMode && (padMode[0] == '1' || !strcmp(padMode, "forward"));
+    const bool padForward = padMode && !strcmp(padMode, "forward");
+    const double padForwardAfter = getenv("KISAK_HOST_PAD_AFTER") ? atof(getenv("KISAK_HOST_PAD_AFTER")) : 0.0;
     const auto start = std::chrono::steady_clock::now();
     double lastReport = 0.0;
     for (;;)
     {
         std::this_thread::sleep_for(std::chrono::milliseconds(16));
+        const double now = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
         if (pad)
         {
             kisak::controller::Snapshot sample;
             sample.connected = true;
+            if (padForward && now >= padForwardAfter)
+                sample.leftY = 1.0f;
             KisakApple_ControllerSubmit(sample);
         }
-        const double now = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
         for (Shot &shot : shots)
             if (!shot.taken && now >= shot.seconds)
             {

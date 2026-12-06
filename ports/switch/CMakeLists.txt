@@ -45,9 +45,10 @@ foreach(mode sp mp)
     target_link_libraries(cod4${mode} PRIVATE
         -Wl,--whole-archive kisakcod_engine_${mode} -Wl,--no-whole-archive
         kisakcod_android_platform kisakcod_gles EGL GLESv2 glapi drm_nouveau mbedcrypto nx)
-    # Every thread is registered and spread over the application cores, and
-    # exit() from any thread is handed to the main thread (see switch_main.cpp).
-    target_link_options(cod4${mode} PRIVATE -Wl,--wrap=pthread_create -Wl,--wrap=exit)
+    # Every thread is spread over the application cores, exit() from any thread
+    # is handed to the main thread (see switch_main.cpp), and rename() replaces
+    # an existing file as POSIX requires (see switch_posix.cpp).
+    target_link_options(cod4${mode} PRIVATE -Wl,--wrap=pthread_create -Wl,--wrap=exit -Wl,--wrap=rename)
     if(mode STREQUAL "sp")
         set(title "COD4 Single Player")
     else()

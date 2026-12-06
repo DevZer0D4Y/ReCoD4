@@ -227,8 +227,11 @@ template<typename I, typename M> inline unsigned char _BitScanForward(I *index, 
 }
 #endif
 
-// MMX state reset; arm64 has no MMX state to clear.
+// MMX state reset; arm64 has no MMX state to clear. (x86 GCC declares the real
+// one in mmintrin.h, which the engine includes on that target.)
+#if !(defined(__GNUC__) && !defined(__clang__) && (defined(__x86_64__) || defined(__i386__)))
 inline void _m_empty() {}
+#endif
 
 inline void Sleep(DWORD ms) { usleep(static_cast<useconds_t>(ms) * 1000); }
 
