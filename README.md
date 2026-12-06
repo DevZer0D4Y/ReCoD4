@@ -4,7 +4,7 @@
 
 Call of Duty 4: Modern Warfare on iPhone, iPad, Android and Nintendo Switch based on [KisakCOD](https://github.com/SwagSoftware/KisakCOD).
 
-COD4iOS includes single-player and CoD4x multiplayer in one app, with touch controls and Xbox-style controller support. This source release is **1.0.3, build 4**. The port is still in development, so expect bugs and differences between devices and servers.
+COD4iOS includes single-player and CoD4x multiplayer in one app, with touch controls and Xbox-style controller support. The port is still in development, so expect bugs and differences between devices and servers.
 
 **You need your own copy of the original PC game, Call of Duty 4: Modern Warfare (2007).** Modern Warfare Remastered files will not work. The source and IPA do not include the retail game data.
 
