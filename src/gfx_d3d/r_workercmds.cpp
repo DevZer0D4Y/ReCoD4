@@ -515,7 +515,9 @@ void __cdecl  R_WorkerThread()
 
 void __cdecl R_AddWorkerCmd(WorkerCmdType type, uint8_t *data)
 {
-    LONG* Destination; // [esp+30h] [ebp-20h]
+    // syncedEndPos is volatile: casting that away let GCC read it once and spin
+    // on the stale value forever (the main thread hung in this loop).
+    volatile LONG* Destination; // [esp+30h] [ebp-20h]
     int bufCount; // [esp+34h] [ebp-1Ch]
     int endPos; // [esp+38h] [ebp-18h]
     int bufSize; // [esp+40h] [ebp-10h]
@@ -536,7 +538,7 @@ void __cdecl R_AddWorkerCmd(WorkerCmdType type, uint8_t *data)
             if (!endPos)
                 InterlockedExchangeAdd((LONG*)&workerCmds->endPos, -bufSize);
             memcpy(&workerCmds->buf[endPos], data, dataSize);
-            Destination = (LONG*)&workerCmds->syncedEndPos;
+            Destination = (volatile LONG*)&workerCmds->syncedEndPos;
             do
             {
                 while (*Destination != endPos)
