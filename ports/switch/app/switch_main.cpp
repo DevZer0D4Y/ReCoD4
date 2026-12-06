@@ -168,11 +168,10 @@ void KisakSwitch_RequestEngineSwitch(const char *mode)
 // Logs where a crash happened before Horizon closes the software.
 alignas(16) u8 __nx_exception_stack[0x4000];
 u64 __nx_exception_stack_size = sizeof(__nx_exception_stack);
-extern char __start__;
 
 void __libnx_exception_handler(ThreadExceptionDump *context)
 {
-    const uint64_t base = reinterpret_cast<uint64_t>(&__start__);
+    const uint64_t base = KisakSwitch_ModuleBase();
     fprintf(stderr, "Crash: exception 0x%x, pc nro+0x%llx, lr nro+0x%llx, address 0x%llx\n", context->error_desc,
             static_cast<unsigned long long>(context->pc.x - base), static_cast<unsigned long long>(context->lr.x - base),
             static_cast<unsigned long long>(context->far.x));

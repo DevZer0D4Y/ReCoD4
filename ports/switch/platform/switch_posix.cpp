@@ -204,7 +204,19 @@ extern "C" const char *KisakSwitch_DataRoot(void)
 #include <unistd.h>
 #include <cstdio>
 
-extern "C" char __start__; // libnx crt0: first byte of the loaded NRO
+// Start of the memory region holding this program's code: the NRO's load
+// address, so printed offsets match `addr2line -e cod4sp.elf`.
+extern "C" uintptr_t KisakSwitch_ModuleBase(void)
+{
+    static uintptr_t base = [] {
+        MemoryInfo info{};
+        u32 page = 0;
+        if (R_FAILED(svcQueryMemory(&info, &page, reinterpret_cast<u64>(&KisakSwitch_ModuleBase))))
+            return uintptr_t(0);
+        return static_cast<uintptr_t>(info.addr);
+    }();
+    return base;
+}
 
 namespace {
 struct UnwindState
@@ -239,7 +251,7 @@ extern "C" int backtrace(void **frames, int capacity)
 
 extern "C" void backtrace_symbols_fd(void *const *frames, int count, int fd)
 {
-    const uintptr_t base = reinterpret_cast<uintptr_t>(&__start__);
+    const uintptr_t base = KisakSwitch_ModuleBase();
     for (int i = 0; i < count; ++i)
     {
         const uintptr_t pc = reinterpret_cast<uintptr_t>(frames[i]);

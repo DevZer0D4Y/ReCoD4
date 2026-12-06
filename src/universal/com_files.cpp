@@ -940,10 +940,19 @@ uint32_t __cdecl FS_FOpenFileReadForThread(const char *filename, int *file, FsTh
     zfi = (unz_s *)fsh[*file].handleFiles.file.o;
     filetemp = zfi->file;
     ziptemp = zfi->pfile_in_zip_read;
-    unzSetCurrentFileInfoPosition(iwd->handle, iwdFile->pos);
-    Com_Memcpy((char *)zfi, (char *)iwd->handle, sizeof(unz_s)); // was 128 (32-bit unz_s); cur_file_info lies past that on arm64
-    zfi->file = filetemp;
-    zfi->pfile_in_zip_read = ziptemp;
+    // Position this handle through its own file, not the iwd's shared handle. A clone exists
+    // because another thread is reading through the shared handle right now: positioning that
+    // handle moved its file position under the reader, whose next chunk then came from the wrong
+    // place (an image loading on the database thread read as "truncated" while the main thread
+    // opened a config file from the same iwd). The archive-wide fields come from the shared
+    // handle; the per-file ones are set by unzSetCurrentFileInfoPosition below.
+    if (zfi != (unz_s *)iwd->handle)
+    {
+        Com_Memcpy((char *)zfi, (char *)iwd->handle, sizeof(unz_s)); // was 128 (32-bit unz_s); cur_file_info lies past that on arm64
+        zfi->file = filetemp;
+        zfi->pfile_in_zip_read = ziptemp;
+    }
+    unzSetCurrentFileInfoPosition(fsh[*file].handleFiles.file.z, iwdFile->pos);
     unzOpenCurrentFile(fsh[*file].handleFiles.file.z);
     fsh[*file].zipFilePos = iwdFile->pos;
     if (fs_debug->current.integer && thread == FS_THREAD_MAIN)

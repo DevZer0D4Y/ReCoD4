@@ -22,6 +22,9 @@ void KisakSwitch_SpreadThread(int preferredCore);
 // CPU boost while loading (Horizon raises the CPU clock and lowers the GPU's).
 void KisakSwitch_SetLoadingBoost(int enabled);
 
+// Load address of this program's code (for crash offsets).
+uintptr_t KisakSwitch_ModuleBase(void);
+
 // Kernel id of the calling thread.
 uint32_t KisakSwitch_CurrentThreadId(void);
 
