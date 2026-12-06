@@ -44,6 +44,7 @@
 extern "C" void KisakSwitch_SpreadThread(int preferredCore); // ports/switch/platform
 struct NWindow;
 extern "C" uint32_t nwindowGetDimensions(NWindow *window, uint32_t *width, uint32_t *height); // libnx
+extern "C" uint32_t nwindowSetSwapInterval(NWindow *window, uint32_t swapInterval);          // libnx
 #endif
 
 #include <algorithm>
@@ -2635,6 +2636,12 @@ void main() { color = texture(source, uv); }
             SetViewport(0, 0, width, height);
             if (back && back->name)
                 DrawFullscreen(back->name, 1.0f);
+#if defined(__SWITCH__)
+            // Uncapped: present without waiting for vertical blank. Set on the window
+            // itself every frame, since Mesa's EGL may clamp eglSwapInterval(0) to 1.
+            if (m_window)
+                nwindowSetSwapInterval(static_cast<NWindow *>(m_window), 0);
+#endif
             if (!eglSwapBuffers(m_display, m_surface))
             {
                 const EGLint error = eglGetError();

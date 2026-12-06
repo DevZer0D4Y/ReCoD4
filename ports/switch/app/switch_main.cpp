@@ -31,6 +31,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <cmath>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -550,15 +551,25 @@ uint32_t MapButtons(u64 held)
     return buttons;
 }
 
+// What the controller reported recently, for the log (see the FPS line).
+struct PadReport
+{
+    u32 style = 0;
+    float leftMax = 0, rightMax = 0;
+} g_padReport;
+
 Snapshot ReadPad(PadState &pad)
 {
     Snapshot sample;
     padUpdate(&pad);
     sample.connected = padIsConnected(&pad);
+    g_padReport.style = padGetStyleSet(&pad);
     if (!sample.connected)
         return sample;
     const u64 held = padGetButtons(&pad);
     const HidAnalogStickState left = padGetStickPos(&pad, 0), right = padGetStickPos(&pad, 1);
+    g_padReport.leftMax = std::max(g_padReport.leftMax, std::hypot(left.x / 32767.0f, left.y / 32767.0f));
+    g_padReport.rightMax = std::max(g_padReport.rightMax, std::hypot(right.x / 32767.0f, right.y / 32767.0f));
     sample.leftX = left.x / 32767.0f;
     sample.leftY = left.y / 32767.0f; // up is positive, as the shared controller code expects
     sample.rightX = right.x / 32767.0f;
@@ -822,9 +833,11 @@ int main(int argc, char **argv)
             const kisak::gles::FrameStats stats = kisak::gles::GetFrameStats();
             // The heap is reserved whole at start, so count what is allocated from it.
             const struct mallinfo heap = mallinfo();
-            fprintf(stderr, "FPS %.0f, GL thread busy %.1f ms/frame, %u draws, heap %llu MB in use\n", stats.lastSecondFps,
-                    stats.glBusyMsPerFrame, stats.drawsLastFrame,
-                    static_cast<unsigned long long>(heap.uordblks / (1024 * 1024)));
+            fprintf(stderr, "FPS %.0f, GL thread busy %.1f ms/frame, %u draws, heap %llu MB in use; pad style 0x%x, sticks moved up to L %.2f R %.2f\n",
+                    stats.lastSecondFps, stats.glBusyMsPerFrame, stats.drawsLastFrame,
+                    static_cast<unsigned long long>(heap.uordblks / (1024 * 1024)), g_padReport.style, g_padReport.leftMax,
+                    g_padReport.rightMax);
+            g_padReport.leftMax = g_padReport.rightMax = 0;
         }
         svcSleepThread(4000000); // input at 250 Hz
     }

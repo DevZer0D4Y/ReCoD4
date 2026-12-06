@@ -33,8 +33,8 @@ void NetadrToSockadr(const netadr_t &address, sockaddr_in &out)
 {
     memset(&out, 0, sizeof(out));
     out.sin_family = AF_INET;
-#if defined(__APPLE__) || defined(__FreeBSD__)
-    out.sin_len = sizeof(out); // BSD sockets only
+#if defined(__APPLE__) || defined(__FreeBSD__) || defined(__SWITCH__)
+    out.sin_len = sizeof(out); // BSD sockets (the Switch's network stack is BSD-based)
 #endif
     if (address.type == NA_BROADCAST)
     {
@@ -72,8 +72,8 @@ int OpenSocket(uint16_t port, const char *label)
 
     sockaddr_in address = {};
     address.sin_family = AF_INET;
-#if defined(__APPLE__) || defined(__FreeBSD__)
-    address.sin_len = sizeof(address); // BSD sockets only
+#if defined(__APPLE__) || defined(__FreeBSD__) || defined(__SWITCH__)
+    address.sin_len = sizeof(address); // BSD sockets (the Switch's network stack is BSD-based)
 #endif
     address.sin_addr.s_addr = INADDR_ANY;
     address.sin_port = htons(port);
