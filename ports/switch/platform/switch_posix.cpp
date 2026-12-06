@@ -6,6 +6,7 @@
 #include <switch.h>
 
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <cerrno>
@@ -122,11 +123,16 @@ extern "C" long sysconf(int name)
 }
 
 // Positioned read: seek, read and restore under one lock, so concurrent
-// pread callers sharing a descriptor cannot interleave.
+// pread callers sharing a descriptor cannot interleave. Reading at or past the
+// end returns 0 as POSIX requires; the Switch file system reports an error for
+// an offset beyond the end, which the fastfile loader's read-ahead reaches.
 extern "C" ssize_t pread(int fd, void *buffer, size_t count, off_t offset)
 {
     static std::mutex lock;
     std::lock_guard<std::mutex> guard(lock);
+    struct stat info;
+    if (fstat(fd, &info) == 0 && S_ISREG(info.st_mode) && offset >= info.st_size)
+        return 0;
     const off_t saved = lseek(fd, 0, SEEK_CUR);
     if (saved < 0 || lseek(fd, offset, SEEK_SET) < 0)
         return -1;

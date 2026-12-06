@@ -23,6 +23,7 @@
 
 #include <dirent.h>
 #include <pthread.h>
+#include <sys/iosupport.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -91,6 +92,11 @@ bool g_engineStarted = false;
 std::mutex g_messageLock;
 std::string g_fatalMessage; // engine error text, shown after the engine stopped
 std::string g_exitNotice;   // shown before leaving (e.g. how to switch engines)
+
+// kisakcod.log. stdout and stderr reach it through a device of their own in
+// libnx's device table (see OpenLog), so the console can take them over
+// whenever a message has to be shown on screen.
+FILE *g_logFile = nullptr;
 
 } // namespace
 
@@ -171,6 +177,8 @@ void __libnx_exception_handler(ThreadExceptionDump *context)
             static_cast<unsigned long long>(context->far.x));
     fflush(stderr);
     fflush(stdout);
+    if (g_logFile)
+        fflush(g_logFile);
 }
 } // extern "C"
 
@@ -180,11 +188,37 @@ namespace {
 // Console screens (before the engine owns the display, and after it stopped)
 
 bool g_console = false;
+devoptab_t g_logDevice;
 
+ssize_t LogWrite(struct _reent *, void *, const char *data, size_t length)
+{
+    if (g_logFile)
+        fwrite(data, 1, length, g_logFile);
+    return static_cast<ssize_t>(length);
+}
+
+void RouteOutputToLog()
+{
+    if (!g_logFile)
+        return;
+    devoptab_list[STD_OUT] = &g_logDevice;
+    devoptab_list[STD_ERR] = &g_logDevice;
+}
+
+void FlushLog()
+{
+    fflush(stdout);
+    fflush(stderr);
+    if (g_logFile)
+        fflush(g_logFile);
+}
+
+// consoleInit points stdout and stderr at the screen; ConsoleClose gives them back to the log.
 void ConsoleOpen()
 {
     if (!g_console)
     {
+        FlushLog();
         consoleInit(nullptr);
         g_console = true;
     }
@@ -196,6 +230,7 @@ void ConsoleClose()
     {
         consoleExit(nullptr);
         g_console = false;
+        RouteOutputToLog();
     }
 }
 
@@ -285,6 +320,8 @@ Settings ReadSettings()
 
 // Console output goes to kisakcod.log in the game folder (the previous
 // session's log is kept as kisakcod.previous.log), flushed once a second.
+// stdout and stderr stay unbuffered: each write lands in the log file's
+// buffer, and the console, when shown, sees text as soon as it is printed.
 void OpenLog()
 {
     const std::string log = g_root + "/kisakcod.log", previous = g_root + "/kisakcod.previous.log";
@@ -293,18 +330,17 @@ void OpenLog()
         remove(previous.c_str());
         rename(log.c_str(), previous.c_str());
     }
-    if (FILE *file = fopen(log.c_str(), "w"))
-        fclose(file);
-    if (freopen(log.c_str(), "a", stdout))
-        setvbuf(stdout, nullptr, _IOFBF, 16384);
-    if (freopen(log.c_str(), "a", stderr))
-        setvbuf(stderr, nullptr, _IOFBF, 16384);
-}
-
-void FlushLog()
-{
-    fflush(stdout);
-    fflush(stderr);
+    g_logFile = fopen(log.c_str(), "w");
+    if (!g_logFile)
+        return;
+    setvbuf(g_logFile, nullptr, _IOFBF, 32768);
+    g_logDevice = devoptab_t{};
+    g_logDevice.name = "kisaklog";
+    g_logDevice.write_r = LogWrite;
+    setvbuf(stdout, nullptr, _IONBF, 0);
+    setvbuf(stderr, nullptr, _IONBF, 0);
+    if (!g_console)
+        RouteOutputToLog();
 }
 
 // ---------------------------------------------------------------------------
