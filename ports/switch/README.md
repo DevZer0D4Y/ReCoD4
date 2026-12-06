@@ -99,11 +99,17 @@ addresses, chat) open the system keyboard.
 
 ```text
 resolution=1280x720         # render size; 960x540 is faster, 1920x1080 sharper when docked
+graphics=performance        # default; "quality" leaves effects to the game's options
 commandline=+set cg_drawFPS 1
 ```
 
-The frame rate is uncapped. The display still shows whole frames. Turning off shadows,
-depth of field, glow and specular maps in Options → Graphics helps most.
+The frame rate is uncapped. The display still shows whole frames. With
+`graphics=performance` (the default), the effects that cost the Tegra X1 the most are
+turned off at every start: shadow maps, depth of field, glow, distortion, soft particle
+edges, specular maps and detail textures. Anisotropic filtering drops to 2x, and models
+switch to lower detail a little sooner. They are written to `main/kisak_switch.cfg`, which
+the game runs after your profile's settings. Set `graphics=quality` to choose them
+yourself in Options → Graphics. For more frames, lower `resolution` too.
 
 ## Logs and problems
 

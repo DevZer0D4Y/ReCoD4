@@ -562,6 +562,11 @@ void __cdecl Com_SetRecommended(int localClientNum, int restart)
     checksum = Com_ConfigureChecksum(csv, filesize);
     FS_FreeFile(csv);
     Sys_ArchiveInfo(checksum);
+#if defined(__SWITCH__)
+    // The recommended settings first, then the Switch performance settings on top
+    // (see Com_ExecStartupConfigs), so a new or copied profile does not undo them.
+    Cbuf_AddText(localClientNum, "exec kisak_switch.cfg\n");
+#endif
     if (restart)
     {
         if (Dvar_AnyLatchedValues())

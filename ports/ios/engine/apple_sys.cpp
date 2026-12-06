@@ -359,7 +359,11 @@ static void Sys_FindInfo()
     sys_info.physicalCpuCount = online > 0 ? static_cast<int>(online) : sys_info.logicalCpuCount;
     // The Windows build benchmarks x86 cores to pick default detail settings;
     // report a fixed rating like the Apple build does.
+#if defined(__SWITCH__)
+    sys_info.cpuGHz = 1.0; // Cortex-A57 at 1 GHz: autoconfigure picks a light preset
+#else
     sys_info.cpuGHz = 3.0;
+#endif
     sys_info.configureGHz = sys_info.cpuGHz * (sys_info.physicalCpuCount > 2 ? 2 : sys_info.physicalCpuCount);
     sys_info.sysMB = Sys_SystemMemoryMB();
     I_strncpyz(sys_info.gpuDescription, "OpenGL ES 3 GPU", sizeof(sys_info.gpuDescription));

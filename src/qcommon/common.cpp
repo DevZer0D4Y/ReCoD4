@@ -1073,6 +1073,12 @@ void __cdecl Com_ExecStartupConfigs(int localClientNum, const char* configFile)
     // Personal settings that are not part of the port: kisak_local.cfg is whatever the player put
     // in their own game folder (main/kisak_local.cfg). Nothing ships it, and "exec" on a missing
     // file is a no-op, so a stock install behaves exactly as before.
+#if defined(__SWITCH__)
+    // Written by the Switch shell at every start (graphics=performance in switch_settings.txt):
+    // lighter effects for the Tegra X1, applied after the profile so they hold. Missing in
+    // graphics=quality, where the in-game options decide.
+    Cbuf_AddText(localClientNum, "exec kisak_switch.cfg\n");
+#endif
     Cbuf_AddText(localClientNum, "exec kisak_local.cfg\n");
 
     Cbuf_Execute(localClientNum, CL_ControllerIndexFromClientNum(localClientNum));

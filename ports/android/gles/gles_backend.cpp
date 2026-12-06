@@ -42,6 +42,8 @@
 #endif
 #if defined(__SWITCH__)
 extern "C" void KisakSwitch_SpreadThread(int preferredCore); // ports/switch/platform
+struct NWindow;
+extern "C" uint32_t nwindowGetDimensions(NWindow *window, uint32_t *width, uint32_t *height); // libnx
 #endif
 
 #include <algorithm>
@@ -823,11 +825,30 @@ private:
         eglMakeCurrent(m_display, m_surface, m_surface, m_context);
         // Uncapped, as on Android; the display still shows whole frames.
         eglSwapInterval(m_display, 0);
-        eglQuerySurface(m_display, m_surface, EGL_WIDTH, &m_surfaceWidth);
-        eglQuerySurface(m_display, m_surface, EGL_HEIGHT, &m_surfaceHeight);
+        QueryWindowSize(m_surfaceWidth, m_surfaceHeight);
         Log("window surface %dx%d", m_surfaceWidth, m_surfaceHeight);
 #else
         (void)window; // headless host runner: presents go to the offscreen target
+#endif
+    }
+
+    // Size of the window surface. Mesa's Switch platform reports 0x0 until it
+    // has allocated the buffers, so there the window's own size stands in.
+    void QueryWindowSize(EGLint &width, EGLint &height)
+    {
+        width = height = 0;
+        eglQuerySurface(m_display, m_surface, EGL_WIDTH, &width);
+        eglQuerySurface(m_display, m_surface, EGL_HEIGHT, &height);
+#if defined(__SWITCH__)
+        if ((width <= 0 || height <= 0) && m_window)
+        {
+            uint32_t w = 0, h = 0;
+            if (nwindowGetDimensions(static_cast<NWindow *>(m_window), &w, &h) == 0 && w && h)
+            {
+                width = static_cast<EGLint>(w);
+                height = static_cast<EGLint>(h);
+            }
+        }
 #endif
     }
 
@@ -943,9 +964,10 @@ private:
             std::lock_guard<std::mutex> lock(m_statsMutex);
             m_rendererName = std::string(renderer ? renderer : "?") + " / " + (version ? version : "?");
         }
-        Log("%s (S3TC %s, base vertex %s, aniso %s, border clamp %s, float RT %s)", m_rendererName.c_str(), m_s3tc ? "native" : "decoded",
-            m_drawElementsBaseVertex ? "yes" : "emulated", m_anisotropy ? "yes" : "no", m_borderClamp ? "yes" : "no",
-            m_colorBufferFloat ? "yes" : m_colorBufferHalfFloat ? "half" : "no");
+        Log("%s (S3TC %s, base vertex %s, aniso %s, border clamp %s, float RT %s, program cache %s)", m_rendererName.c_str(),
+            m_s3tc ? "native" : "decoded", m_drawElementsBaseVertex ? "yes" : "emulated", m_anisotropy ? "yes" : "no",
+            m_borderClamp ? "yes" : "no", m_colorBufferFloat ? "yes" : m_colorBufferHalfFloat ? "half" : "no",
+            m_programBinary ? "yes" : "no");
 
         glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
         glPixelStorei(GL_PACK_ALIGNMENT, 1);
@@ -2609,8 +2631,7 @@ void main() { color = texture(source, uv); }
             glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
             m_boundFramebuffer = 0;
             EGLint width = m_surfaceWidth, height = m_surfaceHeight;
-            eglQuerySurface(m_display, m_surface, EGL_WIDTH, &width);
-            eglQuerySurface(m_display, m_surface, EGL_HEIGHT, &height);
+            QueryWindowSize(width, height);
             SetViewport(0, 0, width, height);
             if (back && back->name)
                 DrawFullscreen(back->name, 1.0f);

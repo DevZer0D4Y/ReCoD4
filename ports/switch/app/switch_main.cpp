@@ -22,6 +22,7 @@
 #include <mbedtls/sha256.h>
 
 #include <dirent.h>
+#include <malloc.h>
 #include <pthread.h>
 #include <sys/iosupport.h>
 #include <sys/stat.h>
@@ -278,11 +279,13 @@ bool Exists(const std::string &path)
 struct Settings
 {
     int width = 1280, height = 720;
+    bool performance = true; // graphics=performance (default) or graphics=quality
     std::string commandLine;
 };
 
 // switch_settings.txt in the game folder, one key=value per line:
 //   resolution=1280x720     render size (960x540 is faster; 1920x1080 sharper when docked)
+//   graphics=performance    lighter effects for the Tegra X1; "quality" leaves them to the game's options
 //   commandline=+set cg_drawFPS 1
 Settings ReadSettings()
 {
@@ -311,11 +314,44 @@ Settings ReadSettings()
                 settings.height = h & ~1;
             }
         }
+        else if (key == "graphics")
+            settings.performance = value != "quality";
         else if (key == "commandline")
             settings.commandLine = value;
     }
     fclose(file);
     return settings;
+}
+
+// main/kisak_switch.cfg, which the engine runs after the profile's settings
+// and after autoconfigure (src/qcommon/common.cpp, com_playerprofile.cpp).
+// The effects it turns off cost the Tegra X1 the most: shadow maps, depth of
+// field, glow and distortion are extra full-screen or extra-geometry passes.
+void WriteGraphicsConfig(const Settings &settings)
+{
+    const std::string path = g_root + "/main/kisak_switch.cfg";
+    if (!settings.performance)
+    {
+        remove(path.c_str());
+        return;
+    }
+    FILE *file = fopen(path.c_str(), "w");
+    if (!file)
+        return;
+    fputs("// Written by COD4Switch at every start (graphics=performance in switch_settings.txt).\n"
+          "// Set graphics=quality there to use the game's own graphics options instead.\n"
+          "set sm_enable 0\n"
+          "set r_dof_enable 0\n"
+          "set r_glow 0\n"
+          "set r_distortion 0\n"
+          "set r_zFeather 0\n"
+          "set r_specular 0\n"
+          "set r_detail 0\n"
+          "set r_texFilterAnisoMax 2\n"
+          "set r_lodScaleRigid 1.5\n"
+          "set r_lodScaleSkinned 1.5\n",
+          file);
+    fclose(file);
 }
 
 // Console output goes to kisakcod.log in the game folder (the previous
@@ -696,6 +732,7 @@ int main(int argc, char **argv)
     ConsoleClose(); // the engine owns the display from here on
 
     const Settings settings = ReadSettings();
+    WriteGraphicsConfig(settings);
     g_commandLine = settings.commandLine;
     setenv("KISAK_INSTALL_PATH", g_root.c_str(), 1);
     chdir(g_root.c_str());
@@ -706,7 +743,8 @@ int main(int argc, char **argv)
     KisakApple_SetRenderWindow(window, settings.width, settings.height);
     KisakApple_SetDisplaySafeArea(0.0f, 0.0f);
     kisak::gles::SetNativeWindow(window);
-    fprintf(stderr, "Render %dx%d, command line \"%s\"\n", settings.width, settings.height, g_commandLine.c_str());
+    fprintf(stderr, "Render %dx%d, graphics %s, command line \"%s\"\n", settings.width, settings.height,
+            settings.performance ? "performance" : "quality", g_commandLine.c_str());
 
     PadState pad;
     padConfigureInput(1, HidNpadStyleSet_NpadStandard);
@@ -783,9 +821,11 @@ int main(int argc, char **argv)
         {
             lastStats = now;
             const kisak::gles::FrameStats stats = kisak::gles::GetFrameStats();
-            fprintf(stderr, "FPS %.0f, GL thread busy %.1f ms/frame, %u draws, memory %llu MB used\n", stats.lastSecondFps,
+            // The heap is reserved whole at start, so count what is allocated from it.
+            const struct mallinfo heap = mallinfo();
+            fprintf(stderr, "FPS %.0f, GL thread busy %.1f ms/frame, %u draws, heap %llu MB in use\n", stats.lastSecondFps,
                     stats.glBusyMsPerFrame, stats.drawsLastFrame,
-                    static_cast<unsigned long long>(KisakSwitch_UsedMemory() / (1024 * 1024)));
+                    static_cast<unsigned long long>(heap.uordblks / (1024 * 1024)));
         }
         svcSleepThread(4000000); // input at 250 Hz
     }

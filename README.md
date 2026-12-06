@@ -248,7 +248,7 @@ For cutscenes, add the converted `.mp4` files to `main/video/` (see [Enable the 
 
 Buttons follow the Xbox layout by position, as on iOS and Android: **B** selects and **A** goes back in menus, **+** opens the pause menu, ZL/ZR aim and fire. In handheld mode, menus can be tapped. Text fields open the system keyboard.
 
-Settings go in `sdmc:/switch/cod4/switch_settings.txt`, for example `resolution=960x540` for a higher frame rate (the default is 1280x720) or `commandline=+set cg_drawFPS 1`.
+Settings go in `sdmc:/switch/cod4/switch_settings.txt`. By default (`graphics=performance`) the heaviest effects are turned off for the Switch's GPU; `graphics=quality` leaves them to the in-game options. `resolution=960x540` gives a higher frame rate (the default is 1280x720), and `commandline=+set cg_drawFPS 1` shows the frame rate.
 
 More details, including building from source, are in [ports/switch/README.md](ports/switch/README.md).
 
