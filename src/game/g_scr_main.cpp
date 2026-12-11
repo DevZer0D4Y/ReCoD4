@@ -1672,10 +1672,15 @@ void GScr_SetSavedDvar()
         v2 = (char *)Scr_GetString(1);
     }
     memset(v9, 0, sizeof(v9));
-    for (i = 0; i < 0x2000; ++i)
+    // Copy the value, turning double quotes into single ones. The decompiled loop read
+    // v9[i + v2 - v9], a difference between unrelated pointers: GCC (the Switch's compiler)
+    // assumed the read stayed in the just-zeroed v9 and copied nothing, so script calls such
+    // as setsaveddvar("g_speed", ...) set the dvar to "" (the player could not move).
+    // Bounded by the buffer, which the original 0x2000 limit overran.
+    for (i = 0; i < sizeof(v9) - 1; ++i)
     {
         v4 = &v9[i];
-        v5 = v9[i + v2 - v9];
+        v5 = v2[i];
         if (!v5)
             break;
         *v4 = v5;
