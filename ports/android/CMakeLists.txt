@@ -279,8 +279,12 @@ function(kisak_engine_library name mode sources)
     endif()
     if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         # GCC (devkitA64 for the Switch, or a GCC host build) is stricter than
-        # clang about the decompiled code's casts.
-        target_compile_options(${name} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fpermissive>)
+        # clang about the decompiled code's casts. It also exploits undefined
+        # behaviour the decompiled code relies on (see GScr_SetSavedDvar and
+        # R_AddWorkerCmd): keep loops that index past an array into the next
+        # field, and null checks after a dereference, as written.
+        target_compile_options(${name} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fpermissive>
+            -fno-aggressive-loop-optimizations -fno-delete-null-pointer-checks)
     endif()
     target_include_directories(${name} PRIVATE
         "${SRC_DIR}"
