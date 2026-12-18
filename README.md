@@ -1,7 +1,7 @@
-# COD4iOS/COD4NS
+# ReCoD4
 
 ## About the project
-An open source fully-buildable reimplementation of Call of Duty 4 for iOS and Nintendo Switch.
+An open source fully-buildable reimplementation of Call of Duty 4 for iOS, Android and Nintendo Switch.
 
 If you want to support me and remain up-to-date about this and other projects, you can in different ways:
 
