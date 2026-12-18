@@ -10,6 +10,8 @@ COD4iOS includes single-player and CoD4x multiplayer in one app, with touch cont
 
 **Android:** COD4Android is the same game for Android phones and handhelds. See the [Android tutorial](#android-tutorial) below.
 
+**Nintendo Switch:** COD4Switch is the same game as homebrew for the Switch. It is a test build. See the [Nintendo Switch tutorial](#nintendo-switch-tutorial) below.
+
 If you want to support me and remain up-to-date about this and other projects, you can in different ways:
 
 Ko-Fi: https://ko-fi.com/dev_zer0
@@ -213,6 +215,91 @@ Install a newer APK over the current one; your game files, profiles and saves st
 - **Crashes or glitches:** the console log is `kisakcod.log` in the game folder (the previous run is `kisakcod.previous.log`). Include it, the device model and the Android version when reporting a bug.
 
 Building the APK from source, and how the Android port is put together, are described in [ports/android/README.md](https://github.com/DevZer0D4Y/ReCoD4/blob/android/ports/android/README.md) on the `android` branch.
+
+# Nintendo Switch tutorial
+
+COD4Switch is the Nintendo Switch version of COD4iOS: the same engine, single player and CoD4x multiplayer, played with Joy-Con, handheld controls or a Pro Controller. It runs as homebrew.
+
+**It is a test build.** It starts, reaches the menus, downloads mods, joins CoD4x servers and plays multiplayer matches; single player and cutscenes still need testing.
+
+### What you need
+
+- A Switch that runs homebrew: custom firmware such as Atmosphère, with the Homebrew Menu. It does not run on an unmodified console.
+- Your PC game's `main` folder, `zone` folder and `localization.txt` file (about 7 GB for a full installation), and that much free space on the microSD card.
+- Internet access for multiplayer and the first CoD4x patch download.
+
+### 1. Get the NRO files
+
+COD4Switch is two programs: `cod4sp.nro` (single player) and `cod4mp.nro` (multiplayer). Download them from the [Releases](https://github.com/DevZer0D4Y/ReCoD4/releases) page, or build them from the `switch` branch (below).
+
+### 2. Copy the files to the microSD card
+
+Put both NRO files and the three game items in `sdmc:/switch/cod4/`, keeping their names and folders, without extracting any `.iwd` or `.ff` file:
+
+```text
+sdmc:/switch/cod4/
+├── cod4sp.nro
+├── cod4mp.nro
+├── localization.txt
+├── main/          # every .iwd archive, the localized archives and video/
+└── zone/
+    └── english/   # your language folder, e.g. italian/
+```
+
+**Coming from COD4iOS or COD4Android?** The game folders have the same layout. Copy `cod4x_servers.txt` and `servercache.dat` along to get the same multiplayer server list, and `players/` for your profiles and saves.
+
+### 3. Cutscenes (optional)
+
+Cutscenes need the same converted `.mp4` files as on iOS. Run the conversion from [Enable the cutscenes](#enable-the-cutscenes) on a computer and copy the updated `main/video/` folder to the card. Without them, movies are skipped.
+
+### 4. Start the game
+
+1. Open the Homebrew Menu with **title takeover**: hold **R** while starting any game. Opened from the Album, homebrew gets too little memory, and COD4 says so and exits.
+2. Choose **COD4 Multiplayer** or **COD4 Single Player**.
+3. On the first multiplayer start the game downloads and checks the public CoD4x patch, as on iOS and Android.
+
+Choosing the other mode in the game menu closes the game with a note saying which program to open next.
+
+### 5. Playing
+
+Buttons follow the Xbox layout by position, like the controller support on iOS and Android, so the in-game actions match the bindings in [Controls](#controls):
+
+| Switch | Xbox position | In menus |
+| --- | --- | --- |
+| B (bottom) | A | Select |
+| A (right) | B | Back |
+| Y (left) | X | Select |
+| X (top) | Y | |
+| L / R | LB / RB | Previous / next |
+| ZL / ZR | LT / RT | Page up / down |
+| Stick clicks | LS / RS | |
+| + | Start | Pause menu |
+| − | Back | Back (scoreboard in multiplayer) |
+
+Confirming is **B** and going back is **A**, the reverse of most Switch software. In handheld mode the touchscreen works in menus. Text fields open the system keyboard.
+
+Server filtering and mod downloads work as on iOS and Android. Servers with large mods can take a while to download the first time.
+
+### 6. Performance and settings
+
+The frame rate is uncapped. By default the game renders at 1280×720 and turns off the effects that cost the Switch the most (shadow maps, depth of field, glow, distortion, specular maps and detail textures).
+
+You can change this by creating `switch_settings.txt` in `sdmc:/switch/cod4/`, one setting per line:
+
+```text
+resolution=1280x720         # 960x540 is faster, 1920x1080 sharper when docked
+graphics=performance        # "quality" leaves the effects to Options -> Graphics
+commandline=+set cg_drawFPS 1
+```
+
+### If something goes wrong on Switch
+
+- **"Not enough memory in applet mode":** start the Homebrew Menu by holding R while opening a game.
+- **"Game files not found":** check that `localization.txt`, `main` and `zone` are directly in `sdmc:/switch/cod4/`, not inside another folder.
+- **"The CoD4x compatibility patch could not be downloaded":** check the connection, or copy `cod4x_patchv2.ff` from a CoD4x installation into `zone/<language>/`.
+- **Crashes or glitches:** the console log is `sdmc:/switch/cod4/kisakcod.log` (the previous run is `kisakcod.previous.log`). Include it, and the newest file from `sdmc:/atmosphere/crash_reports/` after a crash, when reporting a bug.
+
+Building the NRO files from source, and how the Switch port is put together, are described in [ports/switch/README.md](https://github.com/DevZer0D4Y/ReCoD4/blob/switch/ports/switch/README.md) on the `switch` branch.
 
 ## Build from source
 
