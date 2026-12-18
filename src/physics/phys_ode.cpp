@@ -1360,6 +1360,24 @@ void __cdecl Phys_PlayCollisionSound(int localClientNum, dxBody *body, uint32_t 
     impactVelocity = impactVelocity / (double)contactList->contactCount;
     scale = 1.0 / (double)contactList->contactCount;
     Vec3Scale(pos, scale, pos);
+    if (!phys_minImpactMomentum)
+    {
+        // Seen on the Switch: this pointer read as null mid-match while the other physics
+        // dvars were intact, and the impact sound crashed. Recover the dvar by name instead
+        // of crashing, and say once what was found so the cause can be traced.
+        static bool reported = false;
+        const dvar_s *found = Dvar_FindVar("phys_minImpactMomentum");
+        if (!reported)
+        {
+            reported = true;
+            Com_Printf(CON_CHANNEL_SYSTEM, "Physics: phys_minImpactMomentum pointer was null (dvar %s, physInited %d); %s\n",
+                       found ? "still registered" : "missing", physInited ? 1 : 0,
+                       found ? "restored it" : "impact sounds disabled");
+        }
+        phys_minImpactMomentum = found;
+        if (!phys_minImpactMomentum)
+            return;
+    }
     if (-phys_minImpactMomentum->current.value > impactVelocity * mass.mass)
     {
         if (sndClass >= 0x32)

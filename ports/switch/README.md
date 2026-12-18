@@ -13,17 +13,10 @@ Homebrew Menu). This port does not run on an unmodified console.
 
 ## Status
 
-Test build: it has not run on a Switch yet. What has been checked:
-
-- Both engines, the GLES backend and the Switch shell compile with devkitA64 (GCC 15) and
-  link into `cod4sp.nro` and `cod4mp.nro` against libnx and devkitPro's Mesa, OpenAL Soft,
-  SDL2, curl, FFmpeg and zlib.
-- The engine and GLES backend are the ones the Android port uses, and run with real game
-  data on the Linux host runner (see `ports/android/README.md`).
-
-Not yet verified: anything that needs the console. That covers start-up, rendering through
-Mesa on the Tegra X1, frame rates, audio, input, the keyboard, cinematics, downloads and
-memory use. Please report results with `kisakcod.log`.
+Test build. On a Switch it starts, loads the game, reaches the menus, downloads the CoD4x
+patch and mod files, joins CoD4x servers and plays multiplayer matches (17-32 FPS on
+`mp_bloc` with the default settings). Single player, cinematics and longer sessions still
+need testing. Please report results with `kisakcod.log`.
 
 ## Requirements
 
