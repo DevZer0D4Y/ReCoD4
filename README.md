@@ -1,4 +1,4 @@
-# Only the iOS and Android versions are ready for now!!
+# COD4 port for iOS, Android and Nintendo Switch with multiplayer cross-play between devices (and PC players too)
 
 [![Listed on PlayPorted](https://playported.com/badge.svg)](https://playported.com/ports/2093-call-of-duty-4-modern-warfare/)
 
