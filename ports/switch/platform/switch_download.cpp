@@ -4,10 +4,16 @@
 // Each transfer runs on its own thread and has its own state object, so a
 // cancelled request can never finish into, or report a failure on, the
 // following one - the same guarantee the iOS and Android versions give.
+//
+// The threads are libnx threads, joined once they have finished. std::thread
+// is not used here: detaching one fails on the Switch, and the std::system_error
+// that throws from the engine thread ended the process (std::terminate) as soon
+// as a server offered a download.
 
 #include "apple_download.h"
 
 #include <curl/curl.h>
+#include <switch.h>
 
 #include <atomic>
 #include <cstdio>
@@ -15,7 +21,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
-#include <thread>
+#include <vector>
 
 namespace {
 struct Transfer
@@ -24,13 +30,23 @@ struct Transfer
     std::atomic<bool> cancelled{false};
     std::atomic<long long> received{0};
     std::atomic<long long> expected{0};
+    std::atomic<bool> finished{false}; // the worker thread has returned
     std::string destination;
     std::string url;
+};
+
+struct Worker
+{
+    Thread thread;
+    std::shared_ptr<Transfer> transfer;
 };
 
 std::mutex g_lock;
 std::shared_ptr<Transfer> g_transfer; // engine thread's current transfer
 bool g_lastMotd = false;
+// Worker threads not yet joined. Heap-allocated and never destroyed: a cancelled
+// transfer may still be finishing when the process exits.
+std::vector<Worker *> *g_workers = new std::vector<Worker *>;
 
 size_t Write(char *data, size_t size, size_t count, void *user)
 {
@@ -45,7 +61,7 @@ int Progress(void *user, curl_off_t total, curl_off_t now, curl_off_t, curl_off_
     return transfer->cancelled ? 1 : 0; // non-zero aborts
 }
 
-void Run(std::shared_ptr<Transfer> transfer)
+void RunTransfer(const std::shared_ptr<Transfer> &transfer)
 {
     static std::once_flag init;
     std::call_once(init, [] { curl_global_init(CURL_GLOBAL_DEFAULT); });
@@ -85,6 +101,31 @@ void Run(std::shared_ptr<Transfer> transfer)
     remove(transfer->destination.c_str());
     transfer->status = rename(temporary.c_str(), transfer->destination.c_str()) == 0 ? 1 : 2;
 }
+
+void WorkerEntry(void *argument)
+{
+    auto *worker = static_cast<Worker *>(argument);
+    RunTransfer(worker->transfer);
+    worker->transfer->finished = true;
+}
+
+// Joins and frees workers whose transfer has finished. Never waits on one that is still running.
+void ReapWorkers()
+{
+    for (auto it = g_workers->begin(); it != g_workers->end();)
+    {
+        Worker *worker = *it;
+        if (!worker->transfer->finished)
+        {
+            ++it;
+            continue;
+        }
+        threadWaitForExit(&worker->thread);
+        threadClose(&worker->thread);
+        delete worker;
+        it = g_workers->erase(it);
+    }
+}
 } // namespace
 
 extern "C" int KisakDownload_Begin(const char *localName, const char *remoteName, int isMotd)
@@ -97,12 +138,28 @@ extern "C" int KisakDownload_Begin(const char *localName, const char *remoteName
     auto transfer = std::make_shared<Transfer>();
     transfer->destination = localName;
     transfer->url = remoteName;
+
+    std::lock_guard<std::mutex> guard(g_lock);
+    ReapWorkers();
+    auto *worker = new Worker{};
+    worker->transfer = transfer;
+    // TLS (mbedTLS) and libcurl want more than libnx's default stack. -2: any application core.
+    if (R_FAILED(threadCreate(&worker->thread, WorkerEntry, worker, nullptr, 512 * 1024, 0x2C, -2)))
     {
-        std::lock_guard<std::mutex> guard(g_lock);
-        g_transfer = transfer;
-        g_lastMotd = isMotd != 0;
+        fprintf(stderr, "Download: could not create a thread for %s\n", remoteName);
+        delete worker;
+        return 0;
     }
-    std::thread(Run, transfer).detach();
+    if (R_FAILED(threadStart(&worker->thread)))
+    {
+        fprintf(stderr, "Download: could not start a thread for %s\n", remoteName);
+        threadClose(&worker->thread);
+        delete worker;
+        return 0;
+    }
+    g_workers->push_back(worker);
+    g_transfer = transfer;
+    g_lastMotd = isMotd != 0;
     return 1;
 }
 
